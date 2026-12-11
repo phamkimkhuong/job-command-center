@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   isAuthProtectionEnabled,
+  isValidCronRequest,
   SESSION_COOKIE_NAME,
   verifySessionToken,
 } from "./lib/auth";
@@ -17,6 +18,16 @@ export async function proxy(request: NextRequest) {
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico"
+  ) {
+    return NextResponse.next();
+  }
+
+  if (
+    pathname === "/api/poll" &&
+    isValidCronRequest(
+      request.headers.get("authorization"),
+      request.headers.get("x-cron-secret")
+    )
   ) {
     return NextResponse.next();
   }

@@ -14,6 +14,23 @@ export function isAuthProtectionEnabled(): boolean {
 }
 
 /**
+ * Validates machine-to-machine scheduled calls (e.g. n8n Cron) using CRON_SECRET
+ * via either `x-cron-secret` header or `Authorization: Bearer <secret>`.
+ */
+export function isValidCronRequest(
+  authHeader: string | null,
+  xCronSecret: string | null
+): boolean {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return false;
+  const bearer = authHeader?.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const candidate = xCronSecret?.trim() || bearer;
+  return Boolean(candidate) && timingSafeStringEqual(candidate, secret);
+}
+
+/**
  * Constant-time string equality check to prevent timing attacks on secret comparisons.
  */
 export function timingSafeStringEqual(a: string, b: string): boolean {
