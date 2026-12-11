@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { JobEnrichedRow } from "@/lib/types";
 
@@ -99,9 +100,6 @@ export async function GET(request: NextRequest) {
       jobs: rows,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi tải danh sách việc làm" },
-      { status: 500 }
-    );
+    return handleApiError("GET /api/jobs", error, "Lỗi tải danh sách việc làm");
   }
 }

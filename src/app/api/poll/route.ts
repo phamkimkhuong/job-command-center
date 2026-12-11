@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { saveProbeResultToDb } from "@/lib/persistence";
 import { probeCompanyUrl } from "@/lib/probe";
@@ -201,9 +202,6 @@ export async function POST(request: NextRequest) {
       results: perCompanyResults,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi chạy Round-Robin Poller" },
-      { status: 500 }
-    );
+    return handleApiError("POST /api/poll", error, "Lỗi chạy Round-Robin Poller");
   }
 }

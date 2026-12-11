@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { ApplicationStatus, JobEnrichedRow } from "@/lib/types";
 
@@ -65,9 +66,6 @@ export async function PATCH(
 
     return NextResponse.json({ ok: true, job: enriched[0] || null });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi cập nhật việc làm" },
-      { status: 500 }
-    );
+    return handleApiError("PATCH /api/jobs/[id]", error, "Lỗi cập nhật việc làm");
   }
 }

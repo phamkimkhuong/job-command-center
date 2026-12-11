@@ -9,8 +9,9 @@ interface FetchState<T> {
 }
 
 /**
- * React 19-safe JSON fetch hook that derives loading from request key matching
- * instead of calling setState synchronously inside useEffect.
+ * React 19-safe JSON fetch hook using a cancellation boolean rather than
+ * AbortController.abort() in effect cleanup, avoiding Next.js 16 dev StrictMode
+ * unhandled AbortError warnings while still discarding stale responses.
  */
 export function useQueryFetch<T extends { ok: boolean; error?: string }>(
   url: string,
@@ -25,25 +26,24 @@ export function useQueryFetch<T extends { ok: boolean; error?: string }>(
   });
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
 
-    fetch(url, { cache: "no-store", signal: controller.signal })
+    fetch(url, { cache: "no-store" })
       .then(async (res) => {
         const json = (await res.json()) as T;
-        if (controller.signal.aborted) return;
+        if (cancelled) return;
         if (!res.ok || !json.ok) {
           setState({
             data: json,
-            error: json.error || fallbackError,
+            error: json.error || `${fallbackError} (HTTP ${res.status})`,
             completedKey: requestKey,
           });
           return;
         }
         setState({ data: json, error: null, completedKey: requestKey });
       })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
+      .catch(() => {
+        if (cancelled) return;
         setState((prev) => ({
           data: prev.data,
           error: fallbackError,
@@ -51,7 +51,9 @@ export function useQueryFetch<T extends { ok: boolean; error?: string }>(
         }));
       });
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [url, reloadNonce, requestKey, fallbackError]);
 
   const reload = useCallback(() => {

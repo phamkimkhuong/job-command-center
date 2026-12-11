@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { answerCopilotQuestion } from "@/lib/gemini";
 import type { CompanyOverview, JobEnrichedRow, PlatformRow } from "@/lib/types";
@@ -65,9 +66,6 @@ export async function POST(request: NextRequest) {
       modelUsed: result.modelUsed,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi Trợ lý AI" },
-      { status: 500 }
-    );
+    return handleApiError("POST /api/ai/chat", error, "Lỗi Trợ lý AI");
   }
 }

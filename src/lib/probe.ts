@@ -6,7 +6,23 @@ import { normalizeExternalUrl, sha256Hex, slugifyText } from "./url-safety";
 const BOT_USER_AGENT =
   "Mozilla/5.0 (compatible; ITJobCommandCenter/1.0; +https://github.com/job-command-center)";
 const MAX_HTML_BYTES = 2_500_000;
+const MAX_JSON_BYTES = 20_000_000;
 const HTTP_TIMEOUT_MS = 12_000;
+
+function parseJsonSafe<T>(
+  text: string,
+  providerLabel: string
+): { ok: true; data: T } | { ok: false; error: string } {
+  try {
+    return { ok: true, data: JSON.parse(text) as T };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid JSON";
+    return {
+      ok: false,
+      error: `Không parse được JSON từ ${providerLabel}: ${msg}`,
+    };
+  }
+}
 
 interface RobotsRules {
   found: boolean;
@@ -99,7 +115,21 @@ async function fetchTextSafe(
     }
 
     const contentType = response.headers.get("content-type") || "";
-    const text = (await response.text()).slice(0, MAX_HTML_BYTES);
+    const isJsonResponse =
+      accept.includes("application/json") || contentType.includes("application/json");
+    const maxBytes = isJsonResponse ? MAX_JSON_BYTES : MAX_HTML_BYTES;
+    const rawBody = await response.text();
+    if (isJsonResponse && rawBody.length > maxBytes) {
+      return {
+        ok: false,
+        status: response.status,
+        finalUrl: response.url || safeCheck.canonicalUrl,
+        contentType,
+        text: "",
+        error: `Payload JSON từ ATS vượt quá giới hạn ${(maxBytes / 1_000_000).toFixed(0)}MB (${rawBody.length} bytes)`,
+      };
+    }
+    const text = rawBody.slice(0, maxBytes);
     const blockedReason = detectAntiBotHtml(response.status, text);
 
     if (blockedReason) {
@@ -444,7 +474,7 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as {
+    const parsed = parseJsonSafe<{
       jobs?: Array<{
         id?: number;
         title?: string;
@@ -454,7 +484,9 @@ async function fetchAtsJsonJobs(
         updated_at?: string;
         first_published?: string;
       }>;
-    };
+    }>(res.text, "Greenhouse");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (data.jobs || []).map((j) => ({
       external_job_id: j.id ? String(j.id) : null,
@@ -479,16 +511,20 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as Array<{
-      id?: string;
-      text?: string;
-      hostedUrl?: string;
-      applyUrl?: string;
-      workplaceType?: string;
-      createdAt?: number;
-      descriptionPlain?: string;
-      categories?: { location?: string; commitment?: string };
-    }>;
+    const parsed = parseJsonSafe<
+      Array<{
+        id?: string;
+        text?: string;
+        hostedUrl?: string;
+        applyUrl?: string;
+        workplaceType?: string;
+        createdAt?: number;
+        descriptionPlain?: string;
+        categories?: { location?: string; commitment?: string };
+      }>
+    >(res.text, "Lever");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (Array.isArray(data) ? data : []).map((j) => ({
       external_job_id: j.id || null,
@@ -512,7 +548,7 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as {
+    const parsed = parseJsonSafe<{
       jobs?: Array<{
         id?: string;
         title?: string;
@@ -525,7 +561,9 @@ async function fetchAtsJsonJobs(
         descriptionPlain?: string;
         compensation?: { compensationTierSummary?: string };
       }>;
-    };
+    }>(res.text, "Ashby");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (data.jobs || []).map((j) => ({
       external_job_id: j.id || null,
@@ -549,7 +587,7 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as {
+    const parsed = parseJsonSafe<{
       jobs?: Array<{
         shortcode?: string;
         title?: string;
@@ -561,7 +599,9 @@ async function fetchAtsJsonJobs(
         published_on?: string;
         description?: string;
       }>;
-    };
+    }>(res.text, "Workable");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (data.jobs || []).map((j) => ({
       external_job_id: j.shortcode || null,
@@ -588,7 +628,7 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as {
+    const parsed = parseJsonSafe<{
       content?: Array<{
         id?: string;
         name?: string;
@@ -597,7 +637,9 @@ async function fetchAtsJsonJobs(
         location?: { city?: string; country?: string; remote?: boolean };
         typeOfEmployment?: { label?: string };
       }>;
-    };
+    }>(res.text, "SmartRecruiters");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (data.content || []).map((j) => ({
       external_job_id: j.id || null,
@@ -623,7 +665,7 @@ async function fetchAtsJsonJobs(
     );
     if (!res.ok) return { ok: false, jobs: [], error: res.error };
 
-    const data = JSON.parse(res.text) as {
+    const parsed = parseJsonSafe<{
       offers?: Array<{
         id?: number;
         title?: string;
@@ -636,7 +678,9 @@ async function fetchAtsJsonJobs(
         published_at?: string;
         description?: string;
       }>;
-    };
+    }>(res.text, "Recruitee");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = parsed.data;
 
     const jobs: RawCandidateJob[] = (data.offers || [])
       .filter((o) => o.status === "published" && o.kind !== "talent_pool")
@@ -918,7 +962,9 @@ export async function probeCompanyUrl(
       if (apiRes.ok) {
         rawJobs = apiRes.jobs;
       } else {
-        baseNotes.push(`ATS API lỗi: ${apiRes.error}`);
+        const msg = `ATS API lỗi: ${apiRes.error || "Không lấy được dữ liệu"}`;
+        blockedReason = msg;
+        baseNotes.push(msg);
       }
     } else {
       detectedChannel = "crawl4ai";

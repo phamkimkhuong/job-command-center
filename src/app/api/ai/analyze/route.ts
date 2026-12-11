@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { analyzeJobForCandidate } from "@/lib/gemini";
 import type { JobEnrichedRow } from "@/lib/types";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
-      jobId?: number;
+      jobId?: number | string;
       saveScoreToDb?: boolean;
       title?: string;
       companyName?: string;
@@ -28,10 +29,15 @@ export async function POST(request: NextRequest) {
       jobUrl: string;
     } | null = null;
 
-    if (typeof body.jobId === "number" && body.jobId > 0) {
+    const parsedJobId =
+      body.jobId !== undefined && body.jobId !== null && String(body.jobId).trim() !== ""
+        ? Number(body.jobId)
+        : Number.NaN;
+
+    if (Number.isInteger(parsedJobId) && parsedJobId > 0) {
       const rows = await dbQuery<JobEnrichedRow>(
         "SELECT * FROM v_jobs_enriched WHERE id = $1 LIMIT 1",
-        [body.jobId]
+        [parsedJobId]
       );
       const row = rows[0];
       if (!row) {
@@ -90,9 +96,6 @@ export async function POST(request: NextRequest) {
       analysis: analysis.data,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi gọi AI Copilot" },
-      { status: 500 }
-    );
+    return handleApiError("POST /api/ai/analyze", error, "Lỗi gọi AI Copilot");
   }
 }

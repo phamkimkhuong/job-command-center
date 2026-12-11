@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { CompanyRow } from "@/lib/types";
 
@@ -53,9 +54,6 @@ export async function PATCH(
 
     return NextResponse.json({ ok: true, company: rows[0] });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi cập nhật công ty" },
-      { status: 500 }
-    );
+    return handleApiError("PATCH /api/companies/[id]", error, "Lỗi cập nhật công ty");
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { checkDatabaseHealth, dbQuery } from "@/lib/db";
 import type {
   CompanyOverview,
@@ -91,12 +92,6 @@ export async function GET() {
       topJobs,
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: error instanceof Error ? error.message : "Lỗi truy vấn dữ liệu tổng quan",
-      },
-      { status: 500 }
-    );
+    return handleApiError("GET /api/overview", error, "Lỗi truy vấn dữ liệu tổng quan");
   }
 }

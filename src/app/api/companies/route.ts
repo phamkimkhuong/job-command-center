@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { CompanyRow } from "@/lib/types";
 import { normalizeExternalUrl, slugifyText } from "@/lib/url-safety";
@@ -81,10 +82,7 @@ export async function GET(request: NextRequest) {
       companies: rows,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi tải danh sách công ty" },
-      { status: 500 }
-    );
+    return handleApiError("GET /api/companies", error, "Lỗi tải danh sách công ty");
   }
 }
 
@@ -144,9 +142,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, company: rows[0] }, { status: 201 });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi thêm công ty" },
-      { status: 500 }
-    );
+    return handleApiError("POST /api/companies", error, "Lỗi thêm công ty");
   }
 }

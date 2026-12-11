@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { PlatformRow } from "@/lib/types";
 
@@ -19,10 +20,7 @@ export async function GET() {
 
     return NextResponse.json({ ok: true, platforms: rows });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi tải danh sách nền tảng" },
-      { status: 500 }
-    );
+    return handleApiError("GET /api/platforms", error, "Lỗi tải danh sách nền tảng");
   }
 }
 
@@ -61,9 +59,6 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ ok: true, platform: updated[0] });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Lỗi cập nhật nền tảng" },
-      { status: 500 }
-    );
+    return handleApiError("PATCH /api/platforms", error, "Lỗi cập nhật nền tảng");
   }
 }
