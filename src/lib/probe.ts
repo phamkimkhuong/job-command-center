@@ -47,22 +47,39 @@ interface RawCandidateJob {
 
 const SLEEP = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const ANTIBOT_PATTERNS = [
+const CHALLENGE_INTERSTITIAL_PATTERNS = [
   /just a moment\.\.\./i,
   /checking your browser before accessing/i,
-  /cf-turnstile/i,
-  /challenges\.cloudflare\.com/i,
-  /verify you are human/i,
+  /window\._cf_chl_opt|cf_chl_opt/i,
+  /<title[^>]*>\s*(?:just a moment|attention required|verify you are human|access denied|ddos-guard)[^<]*<\/title>/i,
   /px-captcha/i,
 ];
 
+const WIDGET_ANTIBOT_PATTERNS = [
+  /cf-turnstile/i,
+  /challenges\.cloudflare\.com/i,
+  /verify you are human/i,
+];
+
 function detectAntiBotHtml(status: number, body: string): string | null {
-  if ((status === 403 || status === 429 || status === 503) && ANTIBOT_PATTERNS.some((p) => p.test(body))) {
+  const hasInterstitial = CHALLENGE_INTERSTITIAL_PATTERNS.some((p) => p.test(body));
+  const hasWidgetMarker = WIDGET_ANTIBOT_PATTERNS.some((p) => p.test(body));
+
+  if ((status === 403 || status === 429 || status === 503) && (hasInterstitial || hasWidgetMarker)) {
     return `Website yêu cầu xác minh chống bot / Cloudflare Challenge (HTTP ${status}) — dừng quét để tuân thủ an toàn.`;
   }
-  if (ANTIBOT_PATTERNS.some((p) => p.test(body))) {
+
+  if (hasInterstitial) {
     return "Website được bảo vệ bởi Cloudflare Turnstile / CAPTCHA — dừng quét tự động.";
   }
+
+  // Only treat Turnstile/CAPTCHA script tags on HTTP 200 as a blocking gate when the page itself
+  // looks like a short challenge interstitial; public recruitment pages often embed Turnstile only
+  // inside a candidate contact/application form while exposing open job listings.
+  if (hasWidgetMarker && stripHtmlToText(body).length < 700) {
+    return "Website được bảo vệ bởi Cloudflare Turnstile / CAPTCHA — dừng quét tự động.";
+  }
+
   return null;
 }
 
@@ -895,15 +912,25 @@ function extractCareersLinksFromHtml(
     const path = resolved.pathname.replace(/\/+$/, "");
     if (!path || path === normalizedBase) return;
 
+    const hasCareersBase =
+      normalizedBase !== "" && normalizedBase !== "/" && JOB_PATH_HINT_RE.test(normalizedBase);
     const looksLikeChildJob =
       (normalizedBase !== "" &&
         normalizedBase !== "/" &&
         path.startsWith(`${normalizedBase}/`)) ||
+      (hasCareersBase &&
+        path.startsWith(`${normalizedBase}-`) &&
+        path.length > normalizedBase.length + 6) ||
       (JOB_PATH_HINT_RE.test(path) && path.split("/").filter(Boolean).length >= 2);
 
     if (!looksLikeChildJob) return;
 
-    const text = $(el).text().replace(/\s+/g, " ").trim();
+    const rawText = $(el).text().replace(/\s+/g, " ").trim();
+    const isGenericCta =
+      /^(xem\s*(chi\s*ti[eế]t|th[eê]m)|chi\s*ti[eế]t|[uứ]ng\s*tuy[eể]n(\s*ngay)?|apply(\s*now)?|learn\s*more|read\s*more|view\s*(details?|job))$/i.test(
+        rawText
+      );
+    const text = isGenericCta ? "" : rawText;
     const cleanUrl = `${resolved.origin}${resolved.pathname}`;
     if (!seen.has(cleanUrl) || (text.length > (seen.get(cleanUrl)?.length || 0) && text.length <= 120)) {
       seen.set(cleanUrl, text);
