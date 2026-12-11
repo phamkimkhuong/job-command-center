@@ -22,28 +22,30 @@ export default function LoginPage() {
       });
       const data = (await res.json()) as { ok: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setError(data.error || "Đăng nhập thất bại");
+        setError(data.error || "Đăng nhập không thành công");
         return;
       }
       router.push("/");
       router.refresh();
     } catch {
-      setError("Không thể kết nối tới máy chủ");
+      setError("Không thể kết nối tới máy chủ, vui lòng thử lại");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white">
             <Radar className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white">IT Job Command Center</h1>
-            <p className="text-xs text-slate-400">Đăng nhập quản trị hệ thống săn việc</p>
+            <h1 className="text-lg font-bold text-slate-900">Săn Việc IT</h1>
+            <p className="text-xs text-slate-500">
+              Bảng theo dõi việc làm &amp; gợi ý ứng tuyển cá nhân
+            </p>
           </div>
         </div>
 
@@ -51,12 +53,12 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="admin-password"
-              className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400"
+              className="mb-1.5 block text-xs font-semibold text-slate-700"
             >
-              Mật khẩu quản trị (ADMIN_PASSWORD)
+              Mật khẩu truy cập
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="admin-password"
                 type="password"
@@ -64,14 +66,14 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoFocus
-                placeholder="Nhập mật khẩu..."
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                placeholder="Nhập mật khẩu của bạn..."
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none"
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {error}
             </div>
           )}
@@ -79,9 +81,9 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+            className="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
           >
-            {loading ? "Đang xác thực..." : "Đăng nhập Command Center"}
+            {loading ? "Đang kiểm tra..." : "Vào bảng điều khiển"}
           </button>
         </form>
       </div>

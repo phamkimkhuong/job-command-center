@@ -2,11 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useQueryFetch } from "@/hooks/useQueryFetch";
 import {
-  Activity,
-  AlertTriangle,
+  ArrowRight,
   Bot,
+  Briefcase,
   Building2,
   CheckCircle2,
   Clock,
@@ -22,9 +21,15 @@ import { AppShell } from "./AppShell";
 import {
   ChannelBadge,
   FreshnessBadge,
-  ScoreBadge,
   RelativeDateText,
+  ScoreBadge,
 } from "./StatusBadges";
+import { useQueryFetch } from "@/hooks/useQueryFetch";
+import {
+  formatLocationLabel,
+  formatRunTypeLabel,
+  formatScanMethodLabel,
+} from "@/lib/labels";
 import type {
   CompanyOverview,
   CrawlRunRow,
@@ -63,9 +68,10 @@ export function OverviewClient() {
     reload: loadOverview,
   } = useQueryFetch<OverviewResponse>(
     "/api/overview",
-    "Không gọi được API /api/overview"
+    "Chưa thể tải dữ liệu tổng quan lúc này"
   );
 
+  const [sourceTab, setSourceTab] = useState<"domestic" | "international">("domestic");
   const [polling, setPolling] = useState(false);
   const [pollFeedback, setPollFeedback] = useState<string | null>(null);
 
@@ -73,7 +79,6 @@ export function OverviewClient() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatAnswer, setChatAnswer] = useState<{
     text: string;
-    modelUsed?: string;
   } | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
 
@@ -92,15 +97,19 @@ export function OverviewClient() {
         run?: CrawlRunRow;
       };
       if (!res.ok || !json.ok || !json.run) {
-        setPollFeedback(`Lỗi Round-Robin: ${json.error || "Không rõ"}`);
+        setPollFeedback(`Không quét được: ${json.error || "Có lỗi xảy ra"}`);
         return;
       }
       setPollFeedback(
-        `Đã quét ${json.run.companies_checked} công ty (đổi mới: ${json.run.companies_changed}, job mới: ${json.run.new_jobs}, lỗi: ${json.run.companies_failed}).`
+        `Đã kiểm tra xong ${json.run.companies_checked} công ty · Tìm thấy ${json.run.new_jobs} việc làm mới${
+          json.run.companies_failed > 0
+            ? ` (${json.run.companies_failed} công ty không truy cập được)`
+            : ""
+        }.`
       );
       loadOverview();
     } catch {
-      setPollFeedback("Lỗi mạng khi chạy Round-Robin");
+      setPollFeedback("Mất kết nối mạng khi quét cập nhật tin mới");
     } finally {
       setPolling(false);
     }
@@ -123,16 +132,15 @@ export function OverviewClient() {
       const json = (await res.json()) as {
         ok: boolean;
         answer?: string;
-        modelUsed?: string;
         error?: string;
       };
       if (!res.ok || !json.ok || !json.answer) {
-        setChatError(json.error || "Gemini không trả lời được");
+        setChatError(json.error || "Trợ lý AI hiện chưa phản hồi được");
         return;
       }
-      setChatAnswer({ text: json.answer, modelUsed: json.modelUsed });
+      setChatAnswer({ text: json.answer });
     } catch {
-      setChatError("Lỗi kết nối /api/ai/chat");
+      setChatError("Không kết nối được tới Trợ lý AI");
     } finally {
       setChatLoading(false);
     }
@@ -142,219 +150,274 @@ export function OverviewClient() {
   const jm = data?.jobMetrics;
   const domesticPlatforms = (data?.platforms || []).filter((p) => p.region === "domestic");
   const intlPlatforms = (data?.platforms || []).filter((p) => p.region === "international");
+  const activePlatforms = sourceTab === "domestic" ? domesticPlatforms : intlPlatforms;
+
+  const companyWebCount =
+    Number(co?.channel_sitemap_xml ?? 0) +
+    Number(co?.channel_html_schema ?? 0) +
+    Number(co?.channel_crawl4ai ?? 0);
 
   return (
     <AppShell
-      title="Tổng quan Hệ thống Săn Việc IT"
-      subtitle="Theo dõi thực tế kho công ty, kênh tuyển dụng (ATS vs Website gốc vs Sàn), độ tươi tin và luồng Round-Robin."
+      title="Tổng quan Tìm việc"
+      subtitle="Theo dõi số công ty đang cập nhật tự động, lượng tin tuyển dụng mới và mức độ phù hợp với hồ sơ của bạn."
       actions={
         <>
           <button
             type="button"
             onClick={runQuickBatch}
             disabled={polling || !data?.ok}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
           >
             <Play className="h-4 w-4" />
-            <span>{polling ? "Đang quét 10 công ty..." : "Quét Round-Robin (10 cty)"}</span>
+            <span>{polling ? "Đang tìm tin mới..." : "Quét tìm tin mới (10 công ty)"}</span>
           </button>
           <button
             type="button"
-            onClick={() => void loadOverview()}
+            onClick={() => loadOverview()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            <span>Làm mới</span>
+            <span>Cập nhật lại</span>
           </button>
         </>
       }
     >
+      {/* Hướng dẫn 3 bước cho người mới */}
+      <div className="mb-6 grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 sm:grid-cols-3">
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+            1
+          </span>
+          <span>Tự động theo dõi trang tuyển dụng công ty &amp; sàn việc làm</span>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+            2
+          </span>
+          <span>Lọc tin mới (&le; 21 ngày) đúng TP.HCM hoặc làm từ xa</span>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">
+            3
+          </span>
+          <span>AI đối chiếu với CV của bạn &amp; báo kèo ngon về Telegram</span>
+        </div>
+      </div>
+
       {error && (
-        <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
           <div className="flex items-start gap-3">
             <Database className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">Chưa kết nối được PostgreSQL (`job_aggregator`)</p>
+              <p className="font-semibold">Chưa kết nối được cơ sở dữ liệu</p>
               <p className="mt-1 text-amber-900">{error}</p>
-              <p className="mt-2 text-xs text-amber-800">
-                Trên máy cá nhân: tạo file <code className="rounded bg-amber-100 px-1 py-0.5">.env.local</code> từ{" "}
-                <code className="rounded bg-amber-100 px-1 py-0.5">.env.example</code> và mở SSH tunnel hoặc deploy lên Coolify để nối trực tiếp container <code className="rounded bg-amber-100 px-1 py-0.5">arufowevkgq892w5lveogkum:5432</code>.
-                Tính năng <Link href="/companies" className="font-semibold underline">Live Company Probe</Link> vẫn chạy thử độc lập mà chưa cần DB!
-              </p>
             </div>
           </div>
         </div>
       )}
 
       {pollFeedback && (
-        <div className="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="mb-6 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           <span>{pollFeedback}</span>
         </div>
       )}
 
-      {/* 4 Key Reality KPI Cards */}
+      {/* 4 Thẻ thống kê dễ hiểu */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <Link
+          href="/companies"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+        >
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase tracking-wide">Công ty theo dõi</span>
-            <Building2 className="h-4 w-4 text-slate-400" />
+            <span className="text-xs font-semibold text-slate-500">Công ty đang theo dõi</span>
+            <Building2 className="h-4 w-4 text-slate-400 group-hover:text-slate-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-slate-900">
+            <span className="text-3xl font-bold tracking-tight text-slate-900">
               {co?.total_companies ?? "—"}
             </span>
-            <span className="text-xs text-emerald-700 font-medium">
-              {co ? `${co.active_crawl_companies} đang bật crawl` : ""}
+            <span className="text-xs font-medium text-emerald-700">
+              {co ? `${co.active_crawl_companies} tự động quét` : ""}
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Đã quét 24h qua: <strong>{co?.crawled_last_24h ?? 0}</strong> · Đang lỗi:{" "}
-            <strong className="text-rose-600">{co?.failing_companies ?? 0}</strong>
+            Đã kiểm tra 24h qua: <strong className="text-slate-800">{co?.crawled_last_24h ?? 0}</strong> công ty
+            {Number(co?.failing_companies ?? 0) > 0 && (
+              <span className="text-rose-600"> · {co?.failing_companies} cần xem lại</span>
+            )}
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <Link
+          href="/jobs"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+        >
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase tracking-wide">Kênh thu thập gốc</span>
-            <Activity className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-xs">
-            <span className="rounded bg-emerald-50 px-2 py-1 text-emerald-700 border border-emerald-200">
-              ATS API: {co?.channel_ats_api ?? 0}
-            </span>
-            <span className="rounded bg-indigo-50 px-2 py-1 text-indigo-700 border border-indigo-200">
-              Sitemap: {co?.channel_sitemap_xml ?? 0}
-            </span>
-            <span className="rounded bg-amber-50 px-2 py-1 text-amber-700 border border-amber-200">
-              HTML/Schema: {co?.channel_html_schema ?? 0}
-            </span>
-            <span className="rounded bg-purple-50 px-2 py-1 text-purple-700 border border-purple-200">
-              Crawl4AI: {co?.channel_crawl4ai ?? 0}
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-slate-500">
-            Chờ định danh kênh: <strong>{co?.pending_profile ?? 0}</strong> công ty
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase tracking-wide">Độ tươi job (21 ngày)</span>
-            <Clock className="h-4 w-4 text-slate-400" />
+            <span className="text-xs font-semibold text-slate-500">Việc làm mới (21 ngày)</span>
+            <Clock className="h-4 w-4 text-slate-400 group-hover:text-slate-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-slate-900">
+            <span className="text-3xl font-bold tracking-tight text-slate-900">
               {jm?.hcm_or_remote_fresh_21d ?? "—"}
             </span>
-            <span className="text-xs text-slate-600">kèo HCM / Remote mới</span>
+            <span className="text-xs text-slate-600">tại TP.HCM &amp; Remote</span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            0–3d: <strong className="text-emerald-700">{jm?.jobs_0_3d ?? 0}</strong> · 4–7d:{" "}
-            <strong>{jm?.jobs_4_7d ?? 0}</strong> · &gt;21d cũ:{" "}
-            <strong className="text-rose-600">{jm?.jobs_over_21d ?? 0}</strong>
+            Mới 3 ngày: <strong className="text-emerald-700">{jm?.jobs_0_3d ?? 0}</strong> · Trong tuần:{" "}
+            <strong className="text-slate-800">{jm?.jobs_4_7d ?? 0}</strong>
           </p>
-        </div>
+        </Link>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold uppercase tracking-wide">Lọc AI &amp; Sàn</span>
-            <Sparkles className="h-4 w-4 text-slate-400" />
+        <Link
+          href="/jobs"
+          className="group rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-xs transition hover:border-emerald-300"
+        >
+          <div className="flex items-center justify-between text-emerald-800">
+            <span className="text-xs font-semibold">Việc làm rất hợp CV</span>
+            <Sparkles className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-emerald-700">
+            <span className="text-3xl font-bold tracking-tight text-emerald-700">
               {jm?.scored_7_plus ?? "—"}
             </span>
-            <span className="text-xs text-slate-600">tin đạt &ge; 7/10</span>
+            <span className="text-xs text-emerald-800">tin đạt từ 7/10 điểm</span>
+          </div>
+          <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
+            <span>Xem danh sách gợi ý</span>
+            <ArrowRight className="h-3 w-3" />
+          </p>
+        </Link>
+
+        <Link
+          href="/platforms"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+        >
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="text-xs font-semibold text-slate-500">Cách lấy tin từ công ty</span>
+            <Briefcase className="h-4 w-4 text-slate-400 group-hover:text-slate-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-bold tracking-tight text-slate-900">
+              {domesticPlatforms.length + intlPlatforms.length || "—"}
+            </span>
+            <span className="text-xs text-slate-600">nguồn việc đang theo dõi</span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Trong nước: <strong>{domesticPlatforms.length}</strong> sàn/kênh · Quốc tế:{" "}
-            <strong>{intlPlatforms.length}</strong> ATS/sàn
+            Cổng chuẩn: <strong className="text-slate-800">{co?.channel_ats_api ?? 0}</strong> · Web riêng:{" "}
+            <strong className="text-slate-800">{companyWebCount}</strong>
           </p>
-        </div>
+        </Link>
       </div>
 
-      {/* Platforms Matrix + AI Copilot */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
+      {/* Nguồn tin theo Tab cân đối + Trợ lý AI */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Độ phủ Kênh Trong nước &amp; Quốc tế (Sightings thực tế)
+                Các nguồn tin tuyển dụng đang thu thập
               </h2>
               <p className="text-xs text-slate-500">
-                Phân tách rạch ròi nguồn Website công ty gốc (1st-Party) với sàn nội địa &amp; ATS quốc tế.
+                Số lượng vị trí thu thập được từ sàn việc làm trong nước, website công ty và cổng quốc tế.
               </p>
             </div>
             <Link
               href="/platforms"
-              className="text-xs font-medium text-indigo-600 hover:underline"
+              className="shrink-0 text-xs font-medium text-indigo-600 hover:underline"
             >
-              Quản lý nền tảng &rarr;
+              Quản lý nguồn &rarr;
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {[
-              { title: "Trong nước (Việt Nam)", items: domesticPlatforms },
-              { title: "Quốc tế & ATS Public APIs", items: intlPlatforms },
-            ].map((group) => (
-              <div key={group.title} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  <Globe2 className="h-3.5 w-3.5" />
-                  <span>{group.title}</span>
-                </h3>
-                <div className="space-y-1.5">
-                  {group.items.length === 0 ? (
-                    <p className="text-xs text-slate-400">Chưa có dữ liệu</p>
-                  ) : (
-                    group.items.map((p) => (
-                      <div
-                        key={p.code}
-                        className="flex items-center justify-between rounded-md bg-white px-2.5 py-1.5 text-xs border border-slate-200/80"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-medium text-slate-800">{p.name}</span>
-                          <span className="ml-1.5 font-mono text-[10px] text-slate-400">
-                            {p.scan_method}
-                          </span>
-                        </div>
-                        <span className="ml-2 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                          {p.sightings_count ?? 0} tin
-                        </span>
-                      </div>
-                    ))
-                  )}
+          {/* Tabs cân đối độ cao */}
+          <div className="mb-4 inline-flex rounded-xl bg-slate-100 p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setSourceTab("domestic")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                sourceTab === "domestic"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Tại Việt Nam ({domesticPlatforms.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSourceTab("international")}
+              className={`rounded-lg px-3 py-1.5 transition ${
+                sourceTab === "international"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Quốc tế &amp; Cổng công ty ({intlPlatforms.length})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {activePlatforms.length === 0 ? (
+              <p className="col-span-2 py-8 text-center text-xs text-slate-400">
+                Chưa có dữ liệu nguồn việc
+              </p>
+            ) : (
+              activePlatforms.map((p) => (
+                <div
+                  key={p.code}
+                  className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-800 truncate">
+                      <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">{p.name}</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+                      {formatScanMethodLabel(p.scan_method)}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      (p.sightings_count ?? 0) > 0
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-white text-slate-500 border border-slate-200"
+                    }`}
+                  >
+                    {p.sightings_count ?? 0} tin
+                  </span>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
-        {/* AI Database Copilot */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
-          <div className="mb-3 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-              <Bot className="h-4 w-4" />
+        {/* Trợ lý AI Tìm việc */}
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col">
+          <div className="mb-3 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Trợ lý AI Copilot</h2>
-              <p className="text-xs text-slate-500">Hỏi đáp trực tiếp trên dữ liệu thật PostgreSQL</p>
+              <h2 className="text-base font-semibold text-slate-900">Trợ lý AI Tìm việc</h2>
+              <p className="text-xs text-slate-500">
+                Hỏi đáp nhanh về tin tuyển dụng mới và công ty phù hợp với bạn
+              </p>
             </div>
           </div>
 
           <div className="mb-3 flex flex-wrap gap-1.5">
             {[
-              "Hôm nay có kèo React / Next / Node nào mới ở TP.HCM không?",
-              "Tổng hợp kênh tuyển dụng của các công ty đang theo dõi",
+              "Hôm nay có việc React / Next.js / Node.js nào mới ở TP.HCM không?",
+              "Tổng hợp các công ty đang tuyển phù hợp với CV của tôi",
             ].map((preset) => (
               <button
                 key={preset}
                 type="button"
                 onClick={(e) => void askCopilot(e, preset)}
                 disabled={chatLoading}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left text-[11px] text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100"
               >
                 {preset}
               </button>
@@ -366,60 +429,69 @@ export function OverviewClient() {
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Hỏi AI về job mới, công ty, stack..."
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
+              placeholder="Ví dụ: Có việc React Native nào mới đăng tuần này không?"
+              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={chatLoading || !question.trim()}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              aria-label="Gửi câu hỏi"
+              className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
             </button>
           </form>
 
           {chatError && (
-            <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
               {chatError}
             </div>
           )}
 
-          <div className="mt-3 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 min-h-[170px] max-h-[320px] whitespace-pre-wrap">
+          <div className="mt-3 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700 min-h-[190px] max-h-[340px] whitespace-pre-wrap">
             {chatLoading
-              ? "Đang truy vấn DB và hỏi Gemini..."
+              ? "Trợ lý AI đang tổng hợp thông tin việc làm mới nhất cho bạn..."
               : chatAnswer
-                ? `${chatAnswer.text}\n\n— Model: ${chatAnswer.modelUsed || "gemini"}`
-                : "Nhập câu hỏi hoặc bấm gợi ý phía trên để Trợ lý AI đọc kho PostgreSQL và tổng hợp giúp bạn."}
+                ? chatAnswer.text
+                : "Hãy gõ câu hỏi hoặc bấm một gợi ý ở trên để AI lọc nhanh việc làm mới, kiểm tra kỹ năng đang được tuyển nhiều và gợi ý cơ hội phù hợp."}
           </div>
         </div>
       </div>
 
-      {/* Top Recent Jobs & Run History */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Việc làm nổi bật + Nhật ký quét */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Việc làm nổi bật (&le; 21 ngày)
-            </h2>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Việc làm mới đáng chú ý
+              </h2>
+              <p className="text-xs text-slate-500">
+                Ưu tiên các tin đăng trong 21 ngày gần nhất có điểm phù hợp cao nhất.
+              </p>
+            </div>
             <Link href="/jobs" className="text-xs font-medium text-indigo-600 hover:underline">
-              Mở toàn bộ danh sách &rarr;
+              Xem tất cả việc làm &rarr;
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
             {(data?.topJobs || []).length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-500">
-                Chưa có job phù hợp trong 21 ngày qua hoặc DB chưa kết nối.
+              <p className="py-8 text-center text-xs text-slate-500">
+                Chưa có việc làm phù hợp trong 21 ngày qua.
               </p>
             ) : (
               (data?.topJobs || []).map((job) => (
-                <div key={job.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  key={job.id}
+                  className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <a
                         href={job.job_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-sm text-slate-900 hover:text-indigo-600"
+                        className="inline-flex items-center gap-1 font-semibold text-sm text-slate-900 hover:text-indigo-600"
                       >
                         <span>{job.title}</span>
                         <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -427,23 +499,23 @@ export function OverviewClient() {
                       <ScoreBadge score={job.ai_score} />
                       <FreshnessBadge postedAt={job.posted_at} />
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-medium text-slate-700">
-                        {job.tracked_company_name || job.company_name}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className="font-medium text-slate-800">
+                        {job.tracked_company_name || job.company_name || "Công ty đang cập nhật"}
                       </span>
                       <span>·</span>
-                      <span>{job.location_city || job.location_raw || "unknown"}</span>
-                      <ChannelBadge channel={job.company_channel} />
+                      <span>{formatLocationLabel(job.location_city, job.location_raw)}</span>
+                      {job.company_channel && <ChannelBadge channel={job.company_channel} />}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-1 shrink-0">
+                  <div className="flex flex-wrap gap-1.5 shrink-0">
                     {(job.sightings || []).map((s) => (
                       <span
                         key={s.platform_code}
-                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700"
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] text-slate-700"
                       >
-                        {s.platform_name}
+                        Có trên: {s.platform_name}
                       </span>
                     ))}
                   </div>
@@ -453,46 +525,54 @@ export function OverviewClient() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="mb-3 text-base font-semibold text-slate-900">Lịch sử quét gần đây</h2>
+        <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="mb-1 text-base font-semibold text-slate-900">
+            Hoạt động cập nhật gần đây
+          </h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Lịch sử hệ thống tự động đi kiểm tra công ty và sàn việc làm.
+          </p>
           <div className="space-y-2.5 text-xs">
-            {(data?.recentCrawlRuns || []).slice(0, 4).map((run) => (
-              <div key={run.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+            {(data?.recentCrawlRuns || []).slice(0, 5).map((run) => (
+              <div key={run.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div className="flex items-center justify-between font-medium text-slate-800">
-                  <span>{run.run_type}</span>
+                  <span>{formatRunTypeLabel(run.run_type)}</span>
                   <span className="text-slate-500">
                     <RelativeDateText iso={run.started_at} />
                   </span>
                 </div>
                 <p className="mt-1 text-slate-600">
-                  Quét {run.companies_checked}/{run.batch_size} cty · Đổi: {run.companies_changed} · Job mới:{" "}
-                  <strong className="text-emerald-700">{run.new_jobs}</strong>
+                  Đã kiểm tra <strong>{run.companies_checked}</strong> công ty · Thêm{" "}
+                  <strong className="text-emerald-700">{run.new_jobs} tin mới</strong>
                   {run.companies_failed > 0 && (
-                    <span className="ml-1 text-rose-600">· Lỗi: {run.companies_failed}</span>
+                    <span className="text-rose-600"> · {run.companies_failed} lỗi</span>
                   )}
                 </p>
               </div>
             ))}
 
-            {(data?.recentDiscoveryRuns || []).slice(0, 3).map((d) => (
-              <div key={d.id} className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2.5">
+            {(data?.recentDiscoveryRuns || []).slice(0, 2).map((d) => (
+              <div
+                key={d.id}
+                className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3"
+              >
                 <div className="flex items-center justify-between font-medium text-indigo-950">
-                  <span>{d.workflow_name}</span>
+                  <span>Tìm kiếm nguồn công ty mới</span>
                   <span className="text-indigo-700">
                     <RelativeDateText iso={d.started_at} />
                   </span>
                 </div>
                 <p className="mt-1 text-indigo-900">
-                  {d.total_queries} queries · {d.valid_candidates} ứng viên · Lưu {d.upserted_sources} nguồn
+                  Tìm thấy {d.valid_candidates} trang phù hợp · Đã lưu {d.upserted_sources} nguồn
                 </p>
               </div>
             ))}
 
             {(data?.recentCrawlRuns?.length || 0) === 0 &&
               (data?.recentDiscoveryRuns?.length || 0) === 0 && (
-                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-500">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>Chưa có nhật ký crawl nào — bấm &ldquo;Quét Round-Robin&rdquo; ở trên để chạy thử!</span>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-slate-500">
+                  Chưa có lượt cập nhật tự động nào. Bạn có thể bấm nút xanh{" "}
+                  <strong>&ldquo;Quét tìm tin mới&rdquo;</strong> ở góc trên để thử ngay!
                 </div>
               )}
           </div>

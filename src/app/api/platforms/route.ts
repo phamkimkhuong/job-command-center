@@ -1,22 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
+import { fetchConsolidatedPlatforms } from "@/lib/platform-queries";
 import type { PlatformRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const rows = await dbQuery<PlatformRow>(`
-      SELECT
-        p.*,
-        COUNT(js.id)::int AS sightings_count,
-        COUNT(js.id) FILTER (WHERE js.is_live = TRUE)::int AS live_jobs_count
-      FROM platforms p
-      LEFT JOIN job_sightings js ON js.platform_code = p.code
-      GROUP BY p.code
-      ORDER BY p.region ASC, p.platform_group ASC, sightings_count DESC, p.name ASC
-    `);
+    const rows = await fetchConsolidatedPlatforms();
 
     return NextResponse.json({ ok: true, platforms: rows });
   } catch (error) {
@@ -43,7 +35,7 @@ export async function PATCH(request: NextRequest) {
         is_tracked = COALESCE($2, is_tracked),
         notes = COALESCE($3, notes),
         updated_at = NOW()
-      WHERE code = $1
+      WHERE code = $1 OR code = 'ats_' || $1
       RETURNING *
       `,
       [

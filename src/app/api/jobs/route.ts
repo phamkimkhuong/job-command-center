@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     if (platform !== "all") {
       values.push(platform);
       conditions.push(
-        `EXISTS (SELECT 1 FROM jsonb_array_elements(sightings) s WHERE s->>'platform_code' = $${values.length})`
+        `EXISTS (SELECT 1 FROM jsonb_array_elements(sightings) s WHERE s->>'platform_code' = ANY(ARRAY[$${values.length}::text, 'ats_' || $${values.length}::text]))`
       );
     }
 

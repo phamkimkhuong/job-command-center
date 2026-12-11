@@ -291,7 +291,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "lever",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_lever",
+        platformCode: "lever",
       };
     }
   }
@@ -308,7 +308,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "greenhouse",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_greenhouse",
+        platformCode: "greenhouse",
       };
     }
   }
@@ -320,7 +320,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "ashby",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_ashby",
+        platformCode: "ashby",
       };
     }
   }
@@ -332,7 +332,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "workable",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_workable",
+        platformCode: "workable",
       };
     }
   }
@@ -344,7 +344,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "smartrecruiters",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_smartrecruiters",
+        platformCode: "smartrecruiters",
       };
     }
   }
@@ -356,7 +356,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
         atsProvider: "recruitee",
         atsAccountSlug: slug,
         companyNameHint: titleFromSlug(slug),
-        platformCode: "ats_recruitee",
+        platformCode: "recruitee",
       };
     }
   }
@@ -367,7 +367,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
       atsProvider: "workday",
       atsAccountSlug: slug,
       companyNameHint: slug ? titleFromSlug(slug) : null,
-      platformCode: "ats_workday",
+      platformCode: "workday",
     };
   }
 
@@ -377,7 +377,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
       atsProvider: "manatal",
       atsAccountSlug: slug,
       companyNameHint: slug ? titleFromSlug(slug) : null,
-      platformCode: "ats_manatal",
+      platformCode: "manatal",
     };
   }
 
@@ -387,7 +387,7 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
       atsProvider: "personio",
       atsAccountSlug: slug,
       companyNameHint: slug ? titleFromSlug(slug) : null,
-      platformCode: "ats_personio",
+      platformCode: "personio",
     };
   }
 
@@ -413,32 +413,32 @@ function detectEmbeddedAtsInHtml(html: string): DetectedAtsTarget | null {
     {
       regex: /https?:\/\/(?:job-)?boards(?:\.eu)?\.greenhouse\.io\/([a-z0-9_-]+)/i,
       provider: "greenhouse",
-      platformCode: "ats_greenhouse",
+      platformCode: "greenhouse",
     },
     {
       regex: /https?:\/\/jobs(?:\.eu)?\.lever\.co\/([a-z0-9_-]+)/i,
       provider: "lever",
-      platformCode: "ats_lever",
+      platformCode: "lever",
     },
     {
       regex: /https?:\/\/jobs\.ashbyhq\.com\/([a-z0-9_-]+)/i,
       provider: "ashby",
-      platformCode: "ats_ashby",
+      platformCode: "ashby",
     },
     {
       regex: /https?:\/\/apply\.workable\.com\/([a-z0-9_-]+)/i,
       provider: "workable",
-      platformCode: "ats_workable",
+      platformCode: "workable",
     },
     {
       regex: /https?:\/\/jobs\.smartrecruiters\.com\/([a-z0-9_-]+)/i,
       provider: "smartrecruiters",
-      platformCode: "ats_smartrecruiters",
+      platformCode: "smartrecruiters",
     },
     {
       regex: /https?:\/\/([a-z0-9_-]+)\.recruitee\.com/i,
       provider: "recruitee",
-      platformCode: "ats_recruitee",
+      platformCode: "recruitee",
     },
   ];
 

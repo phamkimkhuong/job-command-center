@@ -50,55 +50,55 @@ function resolvePlatformMetadata(platformCode: string): {
       region: "domestic",
       scanMethod: "crawl4ai",
     },
-    ats_lever: {
+    lever: {
       name: "Lever ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_greenhouse: {
+    greenhouse: {
       name: "Greenhouse ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_ashby: {
+    ashby: {
       name: "Ashby ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_workable: {
+    workable: {
       name: "Workable ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_smartrecruiters: {
+    smartrecruiters: {
       name: "SmartRecruiters ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_recruitee: {
+    recruitee: {
       name: "Recruitee ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
     },
-    ats_workday: {
+    workday: {
       name: "Workday ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "crawl4ai",
     },
-    ats_manatal: {
+    manatal: {
       name: "Manatal ATS",
       group: "ats_platform",
       region: "international",
       scanMethod: "crawl4ai",
     },
-    ats_personio: {
+    personio: {
       name: "Personio ATS",
       group: "ats_platform",
       region: "international",

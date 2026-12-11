@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useQueryFetch } from "@/hooks/useQueryFetch";
 import {
   Bot,
   ExternalLink,
@@ -11,12 +10,13 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "./AppShell";
+import { ChannelBadge, FreshnessBadge, ScoreBadge } from "./StatusBadges";
+import { useQueryFetch } from "@/hooks/useQueryFetch";
 import {
   APPLICATION_STATUS_OPTIONS,
-  ChannelBadge,
-  FreshnessBadge,
-  ScoreBadge,
-} from "./StatusBadges";
+  formatLocationLabel,
+  formatWorkModeLabel,
+} from "@/lib/labels";
 import type { AiAnalysisResult, ApplicationStatus, JobEnrichedRow } from "@/lib/types";
 
 interface JobsApiResponse {
@@ -56,12 +56,12 @@ export function JobsClient() {
     error,
     reload: loadJobs,
     setData: setJobsData,
-  } = useQueryFetch<JobsApiResponse>(jobsUrl, "Lỗi kết nối /api/jobs");
+  } = useQueryFetch<JobsApiResponse>(jobsUrl, "Không thể tải danh sách việc làm lúc này");
 
   const jobs = jobsData?.jobs || [];
   const total = jobsData?.total || 0;
 
-  // AI JD Copilot Modal
+  // Cửa sổ AI phân tích JD chi tiết
   const [selectedJob, setSelectedJob] = useState<JobEnrichedRow | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<AiAnalysisResult | null>(null);
@@ -87,7 +87,7 @@ export function JobsClient() {
         );
       }
     } catch {
-      // Ignore transient UI error
+      // Bỏ qua lỗi mạng tạm thời
     }
   }
 
@@ -108,7 +108,7 @@ export function JobsClient() {
         error?: string;
       };
       if (!res.ok || !json.ok || !json.analysis) {
-        setAnalyzeError(json.error || "Gemini phân tích thất bại");
+        setAnalyzeError(json.error || "Trợ lý AI không phân tích được tin này");
         return;
       }
       setAnalysis(json.analysis);
@@ -129,7 +129,7 @@ export function JobsClient() {
           : prev
       );
     } catch {
-      setAnalyzeError("Lỗi mạng khi gọi /api/ai/analyze");
+      setAnalyzeError("Mất kết nối khi gọi Trợ lý AI");
     } finally {
       setAnalyzing(false);
     }
@@ -137,21 +137,21 @@ export function JobsClient() {
 
   return (
     <AppShell
-      title="Việc làm & Cross-Platform Sightings CRM"
-      subtitle="Theo dõi độ tươi tin tuyển dụng, phát hiện tin công ty tự đăng độc quyền vs đa sàn, chấm điểm CV và quản lý tiến độ ứng tuyển."
+      title="Danh sách Việc làm Phù hợp"
+      subtitle="Tổng hợp việc làm mới từ website công ty và các sàn tuyển dụng, kèm đánh giá độ hợp CV và bảng theo dõi tiến độ nộp hồ sơ."
       actions={
         <button
           type="button"
-          onClick={() => void loadJobs()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          onClick={() => loadJobs()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          <span>Làm mới</span>
+          <span>Cập nhật lại</span>
         </button>
       }
     >
-      {/* Filters */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Bộ lọc đơn giản, dễ hiểu */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="text"
@@ -160,8 +160,8 @@ export function JobsClient() {
               setQ(e.target.value);
               setPage(1);
             }}
-            placeholder="Tìm chức danh, công ty, kỹ năng..."
-            className="w-60 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+            placeholder="Tìm chức danh, công ty, kỹ năng (React, Node...)..."
+            className="w-64 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
           />
 
           <select
@@ -170,13 +170,13 @@ export function JobsClient() {
               setFreshness(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="24h">Mới 24 giờ</option>
-            <option value="3d">Mới 3 ngày</option>
-            <option value="7d">Mới 7 ngày</option>
-            <option value="21d">Trong 21 ngày</option>
-            <option value="all">Mọi thời gian</option>
+            <option value="24h">Đăng trong 24 giờ qua</option>
+            <option value="3d">Đăng trong 3 ngày qua</option>
+            <option value="7d">Đăng trong 7 ngày qua</option>
+            <option value="21d">Đăng trong 21 ngày qua</option>
+            <option value="all">Tất cả thời gian</option>
           </select>
 
           <select
@@ -185,12 +185,12 @@ export function JobsClient() {
               setCity(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="hcm_remote">HCM + Remote VN</option>
-            <option value="hcm">Chỉ TP.HCM</option>
-            <option value="remote">Chỉ Remote</option>
-            <option value="all">Tất cả khu vực</option>
+            <option value="hcm_remote">TP.HCM &amp; Làm từ xa</option>
+            <option value="hcm">Chỉ TP. Hồ Chí Minh</option>
+            <option value="remote">Chỉ làm từ xa (Remote)</option>
+            <option value="all">Mọi khu vực</option>
           </select>
 
           <select
@@ -199,11 +199,11 @@ export function JobsClient() {
               setMinScore(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="0">Mọi điểm AI</option>
-            <option value="7">Khớp cao (&ge; 7)</option>
-            <option value="5">Tiềm năng (&ge; 5)</option>
+            <option value="0">Mọi mức độ phù hợp</option>
+            <option value="7">Rất hợp CV (từ 7/10 điểm)</option>
+            <option value="5">Khá hợp (từ 5/10 điểm)</option>
           </select>
 
           <select
@@ -212,14 +212,16 @@ export function JobsClient() {
               setPlatform(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="all">Mọi nguồn / sàn</option>
-            <option value="company_web">Website công ty (1st-Party)</option>
-            <option value="ats_lever">Lever ATS</option>
-            <option value="ats_greenhouse">Greenhouse ATS</option>
-            <option value="ats_ashby">Ashby ATS</option>
-            <option value="ats_workable">Workable ATS</option>
+            <option value="all">Tất cả nguồn tin</option>
+            <option value="company_web">Website công ty (trực tiếp)</option>
+            <option value="lever">Lever</option>
+            <option value="greenhouse">Greenhouse</option>
+            <option value="ashby">Ashby</option>
+            <option value="workable">Workable</option>
+            <option value="smartrecruiters">SmartRecruiters</option>
+            <option value="recruitee">Recruitee</option>
             <option value="itviec">ITviec</option>
             <option value="topdev">TopDev</option>
             <option value="linkedin">LinkedIn</option>
@@ -231,9 +233,9 @@ export function JobsClient() {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="all">Tất cả trạng thái CV</option>
+            <option value="all">Mọi trạng thái nộp hồ sơ</option>
             {APPLICATION_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
@@ -250,159 +252,172 @@ export function JobsClient() {
                 setPage(1);
               }}
             />
-            <span>Chỉ kèo độc quyền trên web công ty</span>
+            <span>Chỉ xem tin độc quyền trên web công ty</span>
           </label>
         </div>
       </section>
 
       {error ? (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
           {error}
         </div>
       ) : (
         <section className="mt-4 space-y-3">
           {loading ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Đang tải dữ liệu việc làm...
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+              Đang tải danh sách việc làm...
             </div>
           ) : jobs.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Không có việc làm nào khớp bộ lọc hiện tại.
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+              Chưa có việc làm nào phù hợp với bộ lọc bạn vừa chọn. Thử mở rộng thời gian hoặc bỏ bớt điều kiện lọc.
             </div>
           ) : (
-            jobs.map((job) => (
-              <div
-                key={job.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-slate-300"
-              >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={job.job_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-base font-semibold text-slate-900 hover:text-indigo-600"
-                      >
-                        <span>{job.title}</span>
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      </a>
-                      <ScoreBadge score={job.ai_score} />
-                      <FreshnessBadge postedAt={job.posted_at} />
-                    </div>
+            jobs.map((job) => {
+              const workModeLabel = formatWorkModeLabel(job.work_mode);
+              const isExclusiveWeb =
+                (job.sightings || []).length === 1 &&
+                job.sightings[0]?.platform_code === "company_web";
 
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                      <span className="font-semibold text-slate-800">
-                        {job.tracked_company_name || job.company_name || "Không rõ công ty"}
-                      </span>
-                      <span>·</span>
-                      <span>{job.location_raw || job.location_city || "unknown"}</span>
-                      {job.work_mode && job.work_mode !== "unknown" && (
-                        <>
-                          <span>·</span>
-                          <span className="uppercase font-mono text-[11px]">{job.work_mode}</span>
-                        </>
-                      )}
-                      {job.company_channel && <ChannelBadge channel={job.company_channel} />}
-                    </div>
-
-                    {job.ai_reason && (
-                      <p className="mt-2 text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">
-                        {job.ai_reason}
-                      </p>
-                    )}
-
-                    {/* Tech Tags + Multi-Platform Sightings */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {(job.tech_tags || []).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-
-                      {(job.sightings || []).map((s) => (
+              return (
+                <div
+                  key={job.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+                >
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <a
-                          key={s.platform_code}
-                          href={s.external_url || job.job_url}
+                          href={job.job_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
-                            s.platform_code === "company_web"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-slate-200 bg-slate-50 text-slate-700"
-                          }`}
+                          className="inline-flex items-center gap-1 text-base font-semibold text-slate-900 hover:text-indigo-600"
                         >
-                          <span>Seen: {s.platform_name}</span>
+                          <span>{job.title}</span>
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                         </a>
-                      ))}
+                        <ScoreBadge score={job.ai_score} />
+                        <FreshnessBadge postedAt={job.posted_at} />
+                        {isExclusiveWeb && (
+                          <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                            Chỉ có trên web công ty
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        <span className="font-semibold text-slate-800">
+                          {job.tracked_company_name || job.company_name || "Công ty đang cập nhật"}
+                        </span>
+                        <span>·</span>
+                        <span>{formatLocationLabel(job.location_city, job.location_raw)}</span>
+                        {workModeLabel && (
+                          <>
+                            <span>·</span>
+                            <span>{workModeLabel}</span>
+                          </>
+                        )}
+                        {job.company_channel && <ChannelBadge channel={job.company_channel} />}
+                      </div>
+
+                      {job.ai_reason && (
+                        <p className="mt-2.5 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                          <strong>Nhận xét nhanh:</strong> {job.ai_reason}
+                        </p>
+                      )}
+
+                      {/* Kỹ năng + Nơi tìm thấy tin này */}
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        {(job.tech_tags || []).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+
+                        {(job.sightings || []).map((s) => (
+                          <a
+                            key={s.platform_code}
+                            href={s.external_url || job.job_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                              s.platform_code === "company_web"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <span>Đăng trên: {s.platform_name}</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void runAiAnalyze(job)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>AI phân tích theo CV</span>
+                      </button>
+
+                      <select
+                        value={job.application_status}
+                        onChange={(e) =>
+                          void updateJobStatus(job.id, e.target.value as ApplicationStatus)
+                        }
+                        aria-label="Trạng thái ứng tuyển"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                      >
+                        {APPLICATION_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void runAiAnalyze(job)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>AI Copilot phân tích JD</span>
-                    </button>
-
-                    <select
-                      value={job.application_status}
-                      onChange={(e) =>
-                        void updateJobStatus(job.id, e.target.value as ApplicationStatus)
-                      }
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
-                    >
-                      {APPLICATION_STATUS_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
       )}
 
       <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
         <span>
-          Trang {page} · Tổng {total} việc làm
+          Trang {page} · Tổng cộng {total} việc làm
         </span>
         <div className="flex gap-2">
           <button
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="rounded border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
           >
-            Trước
+            Trang trước
           </button>
           <button
             type="button"
             disabled={page * 25 >= total}
             onClick={() => setPage((p) => p + 1)}
-            className="rounded border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-40"
           >
-            Sau
+            Trang sau
           </button>
         </div>
       </div>
 
-      {/* AI Copilot Modal */}
+      {/* Cửa sổ AI phân tích chi tiết công việc theo CV */}
       {selectedJob && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                   <Bot className="h-5 w-5" />
                 </div>
                 <div>
@@ -410,13 +425,14 @@ export function JobsClient() {
                     {selectedJob.title}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {selectedJob.tracked_company_name || selectedJob.company_name} · Phân tích khớp CV Phạm Kim Khương
+                    {selectedJob.tracked_company_name || selectedJob.company_name} · Đánh giá mức độ phù hợp với CV của bạn
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedJob(null)}
+                aria-label="Đóng cửa sổ"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
@@ -427,12 +443,12 @@ export function JobsClient() {
               {analyzing && (
                 <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-600">
                   <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-                  <span>Gemini đang đối chiếu JD với CV của bạn...</span>
+                  <span>AI đang đọc mô tả công việc và đối chiếu với CV của bạn...</span>
                 </div>
               )}
 
               {analyzeError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                   {analyzeError}
                 </div>
               )}
@@ -441,19 +457,16 @@ export function JobsClient() {
                 <div className="space-y-4 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-4 border border-slate-200">
                     <div>
-                      <div className="text-xs uppercase text-slate-500 font-semibold">
-                        Kết luận
+                      <div className="text-xs text-slate-500 font-semibold">
+                        Đánh giá chung
                       </div>
                       <div className="text-base font-bold text-slate-900">
                         {analysis.verdict}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-mono text-2xl font-bold text-emerald-700">
-                        {analysis.match_score}/10
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-400">
-                        {analysis.model_used}
+                      <div className="text-2xl font-bold text-emerald-700">
+                        {analysis.match_score}/10 điểm
                       </div>
                     </div>
                   </div>
@@ -461,8 +474,8 @@ export function JobsClient() {
                   <p className="text-xs leading-relaxed text-slate-700">{analysis.summary}</p>
 
                   <div>
-                    <h4 className="mb-1.5 text-xs font-semibold uppercase text-emerald-700">
-                      Điểm khớp mạnh trong CV
+                    <h4 className="mb-1.5 text-xs font-semibold text-emerald-700">
+                      Kỹ năng bạn đã đáp ứng tốt
                     </h4>
                     <ul className="list-disc space-y-1 pl-5 text-xs text-slate-700">
                       {analysis.matched_skills.map((s, idx) => (
@@ -472,8 +485,8 @@ export function JobsClient() {
                   </div>
 
                   <div>
-                    <h4 className="mb-1.5 text-xs font-semibold uppercase text-amber-700">
-                      Khoảng trống / Rủi ro cần lưu ý
+                    <h4 className="mb-1.5 text-xs font-semibold text-amber-700">
+                      Điểm còn thiếu hoặc cần lưu ý
                     </h4>
                     <ul className="list-disc space-y-1 pl-5 text-xs text-slate-700">
                       {analysis.gaps_or_risks.map((g, idx) => (
@@ -483,8 +496,8 @@ export function JobsClient() {
                   </div>
 
                   <div>
-                    <h4 className="mb-1.5 text-xs font-semibold uppercase text-indigo-700">
-                      Gợi ý chỉnh CV trước khi gửi
+                    <h4 className="mb-1.5 text-xs font-semibold text-indigo-700">
+                      Gợi ý điều chỉnh CV trước khi ứng tuyển
                     </h4>
                     <ul className="list-disc space-y-1 pl-5 text-xs text-slate-700">
                       {analysis.cv_tailoring_tips.map((t, idx) => (
@@ -494,8 +507,8 @@ export function JobsClient() {
                   </div>
 
                   <div>
-                    <h4 className="mb-1.5 text-xs font-semibold uppercase text-slate-700">
-                      Chủ đề nên chuẩn bị phỏng vấn
+                    <h4 className="mb-1.5 text-xs font-semibold text-slate-800">
+                      Câu hỏi &amp; chủ đề nên ôn khi phỏng vấn
                     </h4>
                     <ul className="list-disc space-y-1 pl-5 text-xs text-slate-700">
                       {analysis.interview_prep.map((qItem, idx) => (

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-error";
 import { checkDatabaseHealth, dbQuery } from "@/lib/db";
+import { fetchConsolidatedPlatforms } from "@/lib/platform-queries";
 import type {
   CompanyOverview,
   CrawlRunRow,
   DiscoveryRunRow,
   JobEnrichedRow,
-  PlatformRow,
 } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -57,16 +57,7 @@ export async function GET() {
         FROM jobs
         WHERE is_active = TRUE
       `),
-      dbQuery<PlatformRow>(`
-        SELECT
-          p.*,
-          COUNT(js.id)::int AS sightings_count,
-          COUNT(js.id) FILTER (WHERE js.is_live = TRUE)::int AS live_jobs_count
-        FROM platforms p
-        LEFT JOIN job_sightings js ON js.platform_code = p.code
-        GROUP BY p.code
-        ORDER BY p.region ASC, p.platform_group ASC, sightings_count DESC
-      `),
+      fetchConsolidatedPlatforms(),
       dbQuery<CrawlRunRow>(
         "SELECT * FROM crawl_runs ORDER BY started_at DESC LIMIT 8"
       ),

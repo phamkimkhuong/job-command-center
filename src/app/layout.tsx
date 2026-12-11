@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "IT Job Command Center | Theo dõi tuyển dụng & ATS Việt Nam",
+  title: "Săn Việc IT | Trợ lý tìm việc & theo dõi tuyển dụng tự động",
   description:
-    "Hệ thống theo dõi trang tuyển dụng doanh nghiệp, ATS public APIs, sàn việc làm Việt Nam/Quốc tế và trợ lý AI khớp CV.",
+    "Tự động theo dõi trang tuyển dụng doanh nghiệp, sàn việc làm Việt Nam/Quốc tế và đánh giá mức độ phù hợp theo CV.",
 };
 
 export default function RootLayout({

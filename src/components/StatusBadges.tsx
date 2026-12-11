@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ApplicationStatus, RecruitmentChannel } from "@/lib/types";
+import { CHANNEL_META } from "@/lib/labels";
+import type { RecruitmentChannel } from "@/lib/types";
 
 function useClientNowMs(): number | null {
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -12,46 +13,13 @@ function useClientNowMs(): number | null {
   return nowMs;
 }
 
-const CHANNEL_STYLES: Record<
-  RecruitmentChannel,
-  { label: string; className: string }
-> = {
-  ats_api: {
-    label: "ATS API",
-    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  },
-  sitemap_xml: {
-    label: "Sitemap XML",
-    className: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  },
-  schema_jsonld: {
-    label: "Schema JSON-LD",
-    className: "bg-sky-50 text-sky-700 border-sky-200",
-  },
-  html_ssr: {
-    label: "HTML SSR",
-    className: "bg-amber-50 text-amber-700 border-amber-200",
-  },
-  crawl4ai: {
-    label: "Crawl4AI / SPA",
-    className: "bg-purple-50 text-purple-700 border-purple-200",
-  },
-  board_only: {
-    label: "Chỉ đăng Sàn",
-    className: "bg-slate-100 text-slate-700 border-slate-200",
-  },
-  unknown: {
-    label: "Chưa phân loại",
-    className: "bg-zinc-100 text-zinc-600 border-zinc-200",
-  },
-};
-
 export function ChannelBadge({ channel }: { channel: RecruitmentChannel | null | undefined }) {
-  const key = channel && channel in CHANNEL_STYLES ? channel : "unknown";
-  const meta = CHANNEL_STYLES[key];
+  const key = channel && channel in CHANNEL_META ? channel : "unknown";
+  const meta = CHANNEL_META[key];
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${meta.className}`}
+      title={meta.description}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}
     >
       {meta.label}
     </span>
@@ -63,8 +31,8 @@ export function FreshnessBadge({ postedAt }: { postedAt: string | null }) {
 
   if (!postedAt) {
     return (
-      <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
-        Chưa rõ ngày
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
+        Chưa rõ ngày đăng
       </span>
     );
   }
@@ -72,7 +40,7 @@ export function FreshnessBadge({ postedAt }: { postedAt: string | null }) {
   const parsedTs = Date.parse(postedAt);
   if (nowMs === null || Number.isNaN(parsedTs)) {
     return (
-      <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-600">
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
         {postedAt.slice(0, 10)}
       </span>
     );
@@ -85,31 +53,31 @@ export function FreshnessBadge({ postedAt }: { postedAt: string | null }) {
 
   if (diffDays <= 3) {
     return (
-      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-        Mới {diffDays === 0 ? "hôm nay" : `${diffDays} ngày`}
+      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+        {diffDays === 0 ? "Mới đăng hôm nay" : `Mới ${diffDays} ngày trước`}
       </span>
     );
   }
 
   if (diffDays <= 7) {
     return (
-      <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
-        {diffDays} ngày trước
+      <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
+        Đăng {diffDays} ngày trước
       </span>
     );
   }
 
   if (diffDays <= 21) {
     return (
-      <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-        {diffDays} ngày trước
+      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+        Đăng {diffDays} ngày trước
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs text-rose-700">
-      Tin cũ ({diffDays}d)
+    <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs text-rose-700">
+      Tin cũ ({diffDays} ngày)
     </span>
   );
 }
@@ -117,53 +85,41 @@ export function FreshnessBadge({ postedAt }: { postedAt: string | null }) {
 export function ScoreBadge({ score }: { score: number | null }) {
   if (score === null || score === undefined) {
     return (
-      <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-500">
-        Chưa chấm
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-500">
+        Chờ AI đánh giá
       </span>
     );
   }
 
   if (score >= 7) {
     return (
-      <span className="inline-flex items-center rounded-md border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-        {score}/10 · Khớp cao
+      <span className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+        {score}/10 · Rất hợp CV
       </span>
     );
   }
 
   if (score >= 5) {
     return (
-      <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-        {score}/10 · Cân nhắc
+      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+        {score}/10 · Khá hợp
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-      {score}/10
+    <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
+      {score}/10 · Ít phù hợp
     </span>
   );
 }
-
-export const APPLICATION_STATUS_OPTIONS: Array<{
-  value: ApplicationStatus;
-  label: string;
-}> = [
-  { value: "new", label: "Mới" },
-  { value: "saved", label: "Đã lưu" },
-  { value: "applied", label: "Đã nộp CV" },
-  { value: "interview", label: "Phỏng vấn" },
-  { value: "rejected", label: "Từ chối" },
-  { value: "ignored", label: "Bỏ qua" },
-];
 
 export function RelativeDateText({ iso }: { iso: string | null }) {
   const nowMs = useClientNowMs();
   if (!iso) return <>Chưa chạy</>;
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return <>{iso}</>;
-  if (nowMs === null) return <span className="font-mono">{iso.slice(0, 10)}</span>;
+  if (nowMs === null) return <span>{iso.slice(0, 10)}</span>;
   const diffMin = Math.max(0, Math.floor((nowMs - ts) / 60_000));
   if (diffMin < 1) return <>Vừa xong</>;
   if (diffMin < 60) return <>{diffMin} phút trước</>;

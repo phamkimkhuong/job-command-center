@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useQueryFetch } from "@/hooks/useQueryFetch";
 import {
   AlertCircle,
   CheckCircle2,
@@ -17,6 +16,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "./AppShell";
 import { ChannelBadge, FreshnessBadge, RelativeDateText } from "./StatusBadges";
+import { useQueryFetch } from "@/hooks/useQueryFetch";
+import { formatLocationLabel } from "@/lib/labels";
 import type { CompanyRow, ProbeResult } from "@/lib/types";
 import { resolveAtsBoardUrl } from "@/lib/url-safety";
 
@@ -45,13 +46,13 @@ interface ProbeApiResponse {
 }
 
 const SAMPLE_URLS = [
-  { label: "HomeNest (Sitemap XML)", url: "https://homenest.com.vn/tuyen-dung" },
-  { label: "Ninja Van (Lever ATS)", url: "https://jobs.lever.co/ninjavan" },
-  { label: "WorldQuant (Greenhouse)", url: "https://boards.greenhouse.io/worldquant" },
+  { label: "Thử web VN: HomeNest", url: "https://homenest.com.vn/tuyen-dung" },
+  { label: "Thử cổng quốc tế: Ninja Van", url: "https://jobs.lever.co/ninjavan" },
+  { label: "Thử cổng quốc tế: WorldQuant", url: "https://boards.greenhouse.io/worldquant" },
 ];
 
 export function CompaniesClient() {
-  // Live Probe state
+  // Kiểm tra nhanh trang tuyển dụng
   const [probeUrl, setProbeUrl] = useState("https://homenest.com.vn/tuyen-dung");
   const [probing, setProbing] = useState(false);
   const [savingProbe, setSavingProbe] = useState(false);
@@ -60,7 +61,7 @@ export function CompaniesClient() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [showDropped, setShowDropped] = useState(false);
 
-  // Tracked Companies filters
+  // Bộ lọc danh sách công ty
   const [channelFilter, setChannelFilter] = useState("all");
   const [crawlFilter, setCrawlFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -82,7 +83,7 @@ export function CompaniesClient() {
     setData: setListData,
   } = useQueryFetch<CompaniesApiResponse>(
     listUrl,
-    "Lỗi kết nối /api/companies"
+    "Không thể tải danh sách công ty lúc này"
   );
 
   const companies = listData?.companies || [];
@@ -116,17 +117,17 @@ export function CompaniesClient() {
         setProbeData(json.probe);
       }
       if (!res.ok || !json.ok) {
-        setProbeError(json.error || "Probe thất bại");
+        setProbeError(json.error || "Không kiểm tra được trang web này");
         return;
       }
       if (action === "save" && json.saved) {
         setSaveMessage(
-          `Đã lưu công ty #${json.saved.companyId}: gửi ${json.saved.keptSubmitted} job phù hợp (mới: ${json.saved.newJobsInserted}, cập nhật: ${json.saved.updatedJobs}, ghi nhận ${json.saved.sightingsRecorded} sightings).`
+          `Đã đưa công ty vào danh sách theo dõi! Ghi nhận ${json.saved.keptSubmitted} việc làm phù hợp (thêm mới: ${json.saved.newJobsInserted}, cập nhật: ${json.saved.updatedJobs}).`
         );
         loadCompanies();
       }
     } catch {
-      setProbeError("Lỗi mạng khi gọi /api/companies/probe");
+      setProbeError("Mất kết nối khi kiểm tra trang web");
     } finally {
       setProbing(false);
       setSavingProbe(false);
@@ -154,7 +155,7 @@ export function CompaniesClient() {
         );
       }
     } catch {
-      // Ignore transient UI error; user can retry
+      // Bỏ qua lỗi tạm thời
     }
   }
 
@@ -167,7 +168,7 @@ export function CompaniesClient() {
       });
       if (res.ok) loadCompanies();
     } catch {
-      // Ignore
+      // Bỏ qua
     }
   }
 
@@ -199,22 +200,22 @@ export function CompaniesClient() {
 
   return (
     <AppShell
-      title="Kho Công Ty & Live Company Probe"
-      subtitle="Kiểm chứng thực tế trang tuyển dụng của bất kỳ doanh nghiệp nào (ATS API, robots.txt, sitemap.xml, JSON-LD) rồi đưa vào theo dõi Round-Robin."
+      title="Công ty & Kiểm tra trang tuyển dụng"
+      subtitle="Dán link trang tuyển dụng của bất kỳ công ty nào để xem họ đang tuyển vị trí gì, rồi lưu lại để hệ thống tự động theo dõi mỗi ngày."
     >
-      {/* Live Probe Panel */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Kiểm tra nhanh trang tuyển dụng */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <FlaskConical className="h-4 w-4" />
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Live Company Probe (Kiểm chứng tức thì)
+                Kiểm tra nhanh trang tuyển dụng của một công ty
               </h2>
               <p className="text-xs text-slate-500">
-                Tự nhận diện ATS API / đọc robots.txt + sitemap.xml + HTML SSR / đối chiếu độ tươi &le; 21 ngày &amp; tech stack.
+                Hệ thống tự nhận biết cách công ty đăng tin, kiểm tra quy tắc cho phép của trang web và lọc sẵn vị trí hợp với bạn.
               </p>
             </div>
           </div>
@@ -226,9 +227,9 @@ export function CompaniesClient() {
                 type="button"
                 onClick={() => void runProbe("preview", sample.url)}
                 disabled={probing}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
               >
-                Thử: {sample.label}
+                {sample.label}
               </button>
             ))}
           </div>
@@ -245,20 +246,20 @@ export function CompaniesClient() {
             type="text"
             value={probeUrl}
             onChange={(e) => setProbeUrl(e.target.value)}
-            placeholder="Dán link /tuyen-dung, /careers hoặc ATS board (ví dụ: https://homenest.com.vn/tuyen-dung)"
-            className="flex-1 rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            placeholder="Dán đường dẫn trang tuyển dụng (ví dụ: https://homenest.com.vn/tuyen-dung)"
+            className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"
             disabled={probing || !probeUrl.trim()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {probing ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Search className="h-4 w-4" />
             )}
-            <span>{probing ? "Đang dò kênh..." : "Kiểm tra thực tế"}</span>
+            <span>{probing ? "Đang kiểm tra..." : "Kiểm tra ngay"}</span>
           </button>
 
           {probeData && (
@@ -266,27 +267,27 @@ export function CompaniesClient() {
               type="button"
               onClick={() => void runProbe("save")}
               disabled={savingProbe}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
               {savingProbe ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Save className="h-4 w-4" />
               )}
-              <span>{savingProbe ? "Đang lưu DB..." : "Lưu công ty & Sync jobs"}</span>
+              <span>{savingProbe ? "Đang lưu..." : "Lưu & Theo dõi công ty này"}</span>
             </button>
           )}
         </form>
 
         {probeError && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{probeError}</span>
           </div>
         )}
 
         {saveMessage && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{saveMessage}</span>
           </div>
@@ -301,56 +302,46 @@ export function CompaniesClient() {
                     {probeData.companyName}
                   </span>
                   <ChannelBadge channel={probeData.detectedChannel} />
-                  <span className="rounded bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] text-slate-700">
-                    {probeData.platformCode}
-                  </span>
-                  <span className="font-mono text-xs text-slate-500">
-                    {probeData.stats.durationMs}ms
+                  <span className="text-xs text-slate-500">
+                    ({(probeData.stats.durationMs / 1000).toFixed(1)} giây)
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Domain: <strong>{probeData.websiteDomain}</strong> · Robots:{" "}
+                  Trang web: <strong>{probeData.websiteDomain}</strong> · Quy định trang web:{" "}
                   {probeData.robotsFound
-                    ? `${probeData.robotsAllowed ? "Cho phép" : "Bị chặn Disallow"} (Crawl-delay ${probeData.crawlDelaySeconds}s)`
-                    : "Không có robots.txt"}
-                  {probeData.sitemapUrl && ` · Sitemap: ${probeData.sitemapUrl}`}
+                    ? probeData.robotsAllowed
+                      ? `Cho phép đọc (nghỉ ${probeData.crawlDelaySeconds} giây giữa mỗi trang)`
+                      : "Trang web không cho phép quét tự động"
+                    : "Không giới hạn đặc biệt"}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                <span className="rounded bg-white px-2.5 py-1 border border-slate-200">
-                  Bóc được: <strong>{probeData.stats.totalExtracted}</strong>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-lg bg-white px-2.5 py-1 border border-slate-200">
+                  Tìm thấy: <strong>{probeData.stats.totalExtracted}</strong> vị trí
                 </span>
-                <span className="rounded bg-emerald-50 px-2.5 py-1 border border-emerald-200 text-emerald-700">
-                  Phù hợp giữ lại: <strong>{probeData.stats.keptCount}</strong>
+                <span className="rounded-lg bg-emerald-50 px-2.5 py-1 border border-emerald-200 text-emerald-700">
+                  Hợp tiêu chí của bạn: <strong>{probeData.stats.keptCount}</strong>
                 </span>
-                <span className="rounded bg-indigo-50 px-2.5 py-1 border border-indigo-200 text-indigo-700">
-                  Tươi &le;21d: <strong>{probeData.stats.fresh21dCount}</strong>
+                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 border border-indigo-200 text-indigo-700">
+                  Đăng trong 21 ngày: <strong>{probeData.stats.fresh21dCount}</strong>
                 </span>
-                <span className="rounded bg-amber-50 px-2.5 py-1 border border-amber-200 text-amber-800">
-                  Chưa có trong DB: <strong>{probeData.stats.newVsDbCount}</strong>
+                <span className="rounded-lg bg-amber-50 px-2.5 py-1 border border-amber-200 text-amber-800">
+                  Tin mới chưa lưu: <strong>{probeData.stats.newVsDbCount}</strong>
                 </span>
               </div>
             </div>
 
             {probeData.blockedReason && (
-              <div className="mt-3 flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>{probeData.blockedReason}</span>
               </div>
             )}
 
-            {probeData.notes.length > 0 && (
-              <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-slate-600">
-                {probeData.notes.map((n, idx) => (
-                  <li key={idx}>{n}</li>
-                ))}
-              </ul>
-            )}
-
-            <div className="mt-3 flex items-center justify-between">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-700">
-                Hiển thị {visibleProbeJobs.length} / {probeData.jobs.length} vị trí
+                Đang hiện {visibleProbeJobs.length} / {probeData.jobs.length} vị trí tìm thấy
               </span>
               <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                 <input
@@ -358,55 +349,51 @@ export function CompaniesClient() {
                   checked={showDropped}
                   onChange={(e) => setShowDropped(e.target.checked)}
                 />
-                <span>Hiện cả tin bị bộ lọc loại ({probeData.stats.droppedCount})</span>
+                <span>Xem cả những tin đã bị lọc bỏ ({probeData.stats.droppedCount})</span>
               </label>
             </div>
 
-            <div className="mt-2 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+            <div className="mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-slate-100 text-slate-600">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Vị trí</th>
-                    <th className="px-3 py-2 font-medium">Khu vực &amp; Stack</th>
-                    <th className="px-3 py-2 font-medium">Độ tươi</th>
-                    <th className="px-3 py-2 font-medium">Kết quả lọc / DB</th>
+                    <th className="px-3 py-2.5 font-semibold">Tên vị trí</th>
+                    <th className="px-3 py-2.5 font-semibold">Địa điểm &amp; Kỹ năng</th>
+                    <th className="px-3 py-2.5 font-semibold">Thời gian đăng</th>
+                    <th className="px-3 py-2.5 font-semibold">Kết quả đánh giá</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {visibleProbeJobs.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-slate-500">
-                        Không có tin nào khớp bộ lọc hiển thị hiện tại. Thử bật &ldquo;Hiện cả tin bị bộ lọc loại&rdquo; để kiểm tra toàn bộ.
+                      <td colSpan={4} className="px-3 py-5 text-center text-slate-500">
+                        Không có tin nào khớp hoàn toàn tiêu chí hiện tại (Junior · TP.HCM/Remote · đăng trong 21 ngày). Bấm tích ô &ldquo;Xem cả những tin đã bị lọc bỏ&rdquo; ở góc phải để xem toàn bộ danh sách.
                       </td>
                     </tr>
                   ) : (
                     visibleProbeJobs.map((job) => (
                       <tr key={job.dedupe_key} className="hover:bg-slate-50">
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2.5">
                           <a
                             href={job.job_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-slate-900 hover:text-indigo-600"
+                            className="inline-flex items-center gap-1 font-semibold text-slate-900 hover:text-indigo-600"
                           >
                             <span>{job.title}</span>
                             <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
                           </a>
-                          <div className="mt-0.5 font-mono text-[10px] text-slate-400 truncate max-w-xs">
-                            {job.job_url}
-                          </div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2.5">
                           <div className="text-slate-700">
-                            {job.location_city || "unknown"}
-                            {job.location_raw ? ` (${job.location_raw})` : ""}
+                            {formatLocationLabel(job.location_city, job.location_raw)}
                           </div>
                           {job.tech_tags.length > 0 && (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {job.tech_tags.slice(0, 5).map((t) => (
                                 <span
                                   key={t}
-                                  className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
                                 >
                                   {t}
                                 </span>
@@ -414,11 +401,11 @@ export function CompaniesClient() {
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2.5">
                           <FreshnessBadge postedAt={job.posted_at} />
                         </td>
-                        <td className="px-3 py-2">
-                          <div className="flex flex-col gap-1">
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-col gap-0.5">
                             <span
                               className={`font-medium ${
                                 job.kept ? "text-emerald-700" : "text-slate-500"
@@ -426,8 +413,8 @@ export function CompaniesClient() {
                             >
                               {job.filter_reason}
                             </span>
-                            <span className="font-mono text-[10px] text-slate-500">
-                              {job.already_in_db ? "✓ Đã có trong DB" : "★ Tin mới chưa lưu"}
+                            <span className="text-[11px] text-slate-500">
+                              {job.already_in_db ? "Đã lưu từ trước" : "Tin mới chưa có trong hệ thống"}
                             </span>
                           </div>
                         </td>
@@ -441,15 +428,15 @@ export function CompaniesClient() {
         )}
       </section>
 
-      {/* Tracked Companies Table + Manual Add */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Danh sách công ty đang theo dõi */}
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Danh sách Doanh nghiệp Đang Theo dõi ({totalCompanies})
             </h2>
             <p className="text-xs text-slate-500">
-              Mỗi công ty được gắn rõ kênh thu thập gốc và chu kỳ Round-Robin.
+              Những công ty bật &ldquo;Đang tự động quét&rdquo; sẽ được hệ thống luân phiên kiểm tra tin mới mỗi 30 phút.
             </p>
           </div>
 
@@ -459,19 +446,19 @@ export function CompaniesClient() {
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Tên công ty..."
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+              className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
             />
             <input
               type="text"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
-              placeholder="https://company.com/careers"
-              className="w-56 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+              placeholder="Link trang tuyển dụng..."
+              className="w-56 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={addingManual || !newName.trim() || !newUrl.trim()}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Thêm nhanh</span>
@@ -479,7 +466,7 @@ export function CompaniesClient() {
           </form>
         </div>
 
-        {/* Filter Bar */}
+        {/* Thanh tìm kiếm & lọc */}
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <input
             type="text"
@@ -488,8 +475,8 @@ export function CompaniesClient() {
               setSearchQuery(e.target.value);
               setPage(1);
             }}
-            placeholder="Tìm tên công ty, domain, slug..."
-            className="w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+            placeholder="Tìm theo tên công ty hoặc tên miền..."
+            className="w-64 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
           />
 
           <select
@@ -498,15 +485,15 @@ export function CompaniesClient() {
               setChannelFilter(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
           >
-            <option value="all">Tất cả kênh</option>
-            <option value="ats_api">ATS API</option>
-            <option value="sitemap_xml">Sitemap XML</option>
-            <option value="schema_jsonld">Schema JSON-LD</option>
-            <option value="html_ssr">HTML SSR</option>
-            <option value="crawl4ai">Crawl4AI / SPA</option>
-            <option value="board_only">Chỉ đăng sàn</option>
+            <option value="all">Tất cả cách lấy tin</option>
+            <option value="ats_api">Cổng tuyển dụng chuẩn</option>
+            <option value="sitemap_xml">Web công ty (Sitemap)</option>
+            <option value="schema_jsonld">Web công ty (Dữ liệu chuẩn)</option>
+            <option value="html_ssr">Web công ty (Trang tĩnh)</option>
+            <option value="crawl4ai">Web cần trình duyệt sâu</option>
+            <option value="board_only">Qua sàn tuyển dụng</option>
             <option value="unknown">Chưa phân loại</option>
           </select>
 
@@ -516,18 +503,18 @@ export function CompaniesClient() {
               setCrawlFilter(e.target.value);
               setPage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
           >
-            <option value="all">Mọi trạng thái crawl</option>
-            <option value="enabled">Đang bật quét</option>
-            <option value="disabled">Đang tắt</option>
-            <option value="failing">Đang báo lỗi</option>
+            <option value="all">Mọi trạng thái theo dõi</option>
+            <option value="enabled">Đang bật quét tự động</option>
+            <option value="disabled">Đang tạm tắt</option>
+            <option value="failing">Đang gặp lỗi kết nối</option>
           </select>
 
           <button
             type="button"
-            onClick={() => void loadCompanies()}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            onClick={() => loadCompanies()}
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? "animate-spin" : ""}`} />
             <span>Tải lại</span>
@@ -535,20 +522,20 @@ export function CompaniesClient() {
         </div>
 
         {listError ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
             {listError}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-100 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-medium">Doanh nghiệp / Domain</th>
-                  <th className="px-3 py-2.5 font-medium">Kênh tuyển dụng</th>
-                  <th className="px-3 py-2.5 font-medium">Job tươi (&le;21d)</th>
-                  <th className="px-3 py-2.5 font-medium">Lần quét cuối</th>
-                  <th className="px-3 py-2.5 font-medium">Auto-Crawl</th>
-                  <th className="px-3 py-2.5 font-medium">Thao tác</th>
+                  <th className="px-3.5 py-3 font-semibold">Doanh nghiệp</th>
+                  <th className="px-3.5 py-3 font-semibold">Cách lấy tin</th>
+                  <th className="px-3.5 py-3 font-semibold">Việc mới (21 ngày)</th>
+                  <th className="px-3.5 py-3 font-semibold">Kiểm tra gần nhất</th>
+                  <th className="px-3.5 py-3 font-semibold">Tự động quét</th>
+                  <th className="px-3.5 py-3 font-semibold">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -561,133 +548,122 @@ export function CompaniesClient() {
                 ) : companies.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                      Không có công ty nào khớp bộ lọc.
+                      Không tìm thấy công ty nào khớp điều kiện lọc.
                     </td>
                   </tr>
                 ) : (
-                  companies.map((company) => (
-                    <tr key={company.id} className="hover:bg-slate-50">
-                      <td className="px-3 py-2.5">
-                        <div className="font-semibold text-slate-900">{company.name}</div>
-                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
-                          <span className="font-mono">{company.website_domain || company.slug}</span>
-                          {company.careers_url && (
-                            <a
-                              href={company.careers_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
-                            >
-                              <span>Careers</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                        </div>
-                        {company.last_error && (
-                          <div className="mt-1 text-[11px] text-rose-600">
-                            Lỗi ({company.consecutive_failures}): {company.last_error}
+                  companies.map((company) => {
+                    const targetUrl =
+                      company.careers_url ||
+                      resolveAtsBoardUrl(
+                        company.ats_provider,
+                        company.ats_account_slug
+                      ) ||
+                      company.website_url;
+
+                    return (
+                      <tr key={company.id} className="hover:bg-slate-50">
+                        <td className="px-3.5 py-3">
+                          <div className="font-semibold text-slate-900">{company.name}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                            {company.website_domain && <span>{company.website_domain}</span>}
+                            {targetUrl && (
+                              <a
+                                href={targetUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                              >
+                                <span>Mở trang tuyển dụng</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-col items-start gap-1">
+                          {company.last_error && (
+                            <div className="mt-1 text-[11px] text-rose-600">
+                              Sự cố gần nhất: {company.last_error}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-3">
                           <ChannelBadge channel={company.recruitment_channel} />
-                          {company.ats_provider && (
-                            <span className="font-mono text-[10px] text-slate-500">
-                              {company.ats_provider}/{company.ats_account_slug}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono">
-                        <strong className="text-slate-900">{company.fresh_jobs_21d ?? 0}</strong>
-                        <span className="text-slate-400"> / {company.open_jobs_count} mở</span>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600">
-                        <RelativeDateText iso={company.last_crawled_at} />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => void toggleCompanyCrawl(company)}
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
-                            company.crawl_enabled
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-slate-200 bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {company.crawl_enabled ? "Bật" : "Tắt"}
-                        </button>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          {(company.careers_url ||
-                            resolveAtsBoardUrl(
-                              company.ats_provider,
-                              company.ats_account_slug
-                            ) ||
-                            company.website_url) && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void runProbe(
-                                  "preview",
-                                  company.careers_url ||
-                                    resolveAtsBoardUrl(
-                                      company.ats_provider,
-                                      company.ats_account_slug
-                                    ) ||
-                                    company.website_url ||
-                                    ""
-                                )
-                              }
-                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                              Probe
-                            </button>
-                          )}
-                          {company.consecutive_failures > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => void resetCompanyErrors(company)}
-                              title="Reset lỗi và bật lại"
-                              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-100"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>Reset lỗi</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <strong className="text-slate-900">{company.fresh_jobs_21d ?? 0}</strong>{" "}
+                          <span className="text-slate-500">
+                            tin mới / {company.open_jobs_count} tổng
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-3 text-slate-600">
+                          <RelativeDateText iso={company.last_crawled_at} />
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <button
+                            type="button"
+                            onClick={() => void toggleCompanyCrawl(company)}
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
+                              company.crawl_enabled
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-slate-200 bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {company.crawl_enabled ? "Đang bật" : "Đang tắt"}
+                          </button>
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <div className="flex items-center gap-1.5">
+                            {targetUrl && (
+                              <button
+                                type="button"
+                                onClick={() => void runProbe("preview", targetUrl)}
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                Kiểm tra lại
+                              </button>
+                            )}
+                            {company.consecutive_failures > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => void resetCompanyErrors(company)}
+                                title="Xóa cảnh báo lỗi và bật quét lại"
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-100"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Thử lại</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
         )}
 
-        {/* Pagination */}
+        {/* Phân trang */}
         <div className="mt-4 flex items-center justify-between text-xs text-slate-600">
           <span>
-            Trang {page} · Tổng {totalCompanies} công ty
+            Trang {page} · Tổng cộng {totalCompanies} công ty
           </span>
           <div className="flex gap-2">
             <button
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
+              className="rounded-lg border border-slate-300 px-3 py-1 disabled:opacity-40"
             >
-              Trước
+              Trang trước
             </button>
             <button
               type="button"
               disabled={page * 25 >= totalCompanies}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
+              className="rounded-lg border border-slate-300 px-3 py-1 disabled:opacity-40"
             >
-              Sau
+              Trang sau
             </button>
           </div>
         </div>
