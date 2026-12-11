@@ -34,11 +34,20 @@ export async function POST(request: NextRequest) {
   }
 
   const token = await createSessionToken();
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const isHttps = forwardedProto
+    ? forwardedProto === "https"
+    : request.nextUrl.protocol === "https:";
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
   });
