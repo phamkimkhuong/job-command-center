@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isValidCronRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { saveProbeResultToDb } from "@/lib/persistence";
@@ -31,8 +32,12 @@ export async function POST(request: NextRequest) {
   const channelFilter = body.channelFilter?.trim() || "all";
 
   const params: unknown[] = [];
-  let channelClause =
-    "AND recruitment_channel IN ('ats_api', 'sitemap_xml', 'schema_jsonld', 'html_ssr')";
+  let channelClause = `
+    AND (
+      recruitment_channel IN ('ats_api', 'sitemap_xml', 'schema_jsonld', 'html_ssr')
+      OR (recruitment_channel IN ('unknown', 'crawl4ai') AND profile_status = 'pending')
+    )
+  `;
   if (channelFilter !== "all") {
     params.push(channelFilter);
     channelClause = `AND recruitment_channel = $${params.length}`;
@@ -100,7 +105,9 @@ export async function POST(request: NextRequest) {
             UPDATE companies
             SET
               last_crawled_at = NOW(),
+              profile_status = CASE WHEN profile_status = 'pending' THEN 'failed' ELSE profile_status END,
               consecutive_failures = consecutive_failures + 1,
+              crawl_enabled = CASE WHEN consecutive_failures + 1 >= 5 THEN FALSE ELSE crawl_enabled END,
               last_error = $2,
               updated_at = NOW()
             WHERE id = $1
@@ -154,6 +161,7 @@ export async function POST(request: NextRequest) {
           SET
             last_crawled_at = NOW(),
             consecutive_failures = consecutive_failures + 1,
+            crawl_enabled = CASE WHEN consecutive_failures + 1 >= 5 THEN FALSE ELSE crawl_enabled END,
             last_error = $2,
             updated_at = NOW()
           WHERE id = $1
@@ -174,6 +182,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const isScheduledTrigger = isValidCronRequest(
+      request.headers.get("authorization"),
+      request.headers.get("x-cron-secret")
+    );
+
     const runRows = await dbQuery<CrawlRunRow>(
       `
       INSERT INTO crawl_runs (
@@ -184,7 +197,7 @@ export async function POST(request: NextRequest) {
       RETURNING *
       `,
       [
-        "round_robin_ui",
+        isScheduledTrigger ? "scheduled" : "round_robin_ui",
         batchSize,
         companiesChecked,
         companiesChanged,
