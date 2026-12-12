@@ -100,6 +100,7 @@ export async function POST(request: NextRequest) {
         const probe = await probeCompanyUrl(targetUrl, { maxDetailFetches: 2 });
         if (probe.blockedReason) {
           companiesFailed += 1;
+          const failureThreshold = /HTTP (403|404|410)\b/.test(probe.blockedReason) ? 2 : 5;
           await dbQuery(
             `
             UPDATE companies
@@ -107,12 +108,12 @@ export async function POST(request: NextRequest) {
               last_crawled_at = NOW(),
               profile_status = CASE WHEN profile_status = 'pending' THEN 'failed' ELSE profile_status END,
               consecutive_failures = consecutive_failures + 1,
-              crawl_enabled = CASE WHEN consecutive_failures + 1 >= 5 THEN FALSE ELSE crawl_enabled END,
+              crawl_enabled = CASE WHEN consecutive_failures + 1 >= $3 THEN FALSE ELSE crawl_enabled END,
               last_error = $2,
               updated_at = NOW()
             WHERE id = $1
             `,
-            [company.id, probe.blockedReason]
+            [company.id, probe.blockedReason, failureThreshold]
           );
           perCompanyResults.push({
             companyId: company.id,
@@ -128,12 +129,13 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        // Preserve existing company slug/name stability while enriching probe metadata
+        // Preserve existing company slug/name/domain stability while enriching probe metadata
         const summary = await saveProbeResultToDb(
           {
             ...probe,
             companySlug: company.slug,
             companyName: company.name || probe.companyName,
+            websiteDomain: company.website_domain || probe.websiteDomain,
           },
           { onlyKept: true, discoverySource: company.discovery_source || "round_robin" }
         );

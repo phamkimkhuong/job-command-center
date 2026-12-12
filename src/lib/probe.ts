@@ -388,8 +388,23 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
     };
   }
 
-  if (host === "apply.manatal.com") {
-    const slug = segments[0] || null;
+  if (
+    host === "apply.manatal.com" ||
+    host === "careers.manatal.com" ||
+    host === "careers-page.com" ||
+    host.endsWith(".careers-page.com")
+  ) {
+    const isPathBased =
+      host === "apply.manatal.com" ||
+      host === "careers.manatal.com" ||
+      host === "careers-page.com";
+    const rawSlug = isPathBased
+      ? segments[0] || null
+      : host.replace(/\.careers-page\.com$/, "");
+    const slug =
+      rawSlug && !["www", "job", "jobs", "search"].includes(rawSlug.toLowerCase())
+        ? rawSlug
+        : null;
     return {
       atsProvider: "manatal",
       atsAccountSlug: slug,

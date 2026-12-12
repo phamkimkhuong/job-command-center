@@ -158,6 +158,26 @@ export async function saveProbeResultToDb(
     const prevHash = existingCompanyRes.rows[0]?.last_content_hash || null;
     const changed = prevHash !== probe.contentHash;
 
+    // Prevent idx_companies_domain unique constraint violation when two slugs share a host
+    // (e.g. multi-tenant ATS hosts like careers-page.com or subdomain vs root domain).
+    let safeWebsiteDomain: string | null = probe.websiteDomain?.trim() || null;
+    if (safeWebsiteDomain) {
+      const domainCollisionRes = await client.query<{ id: number }>(
+        `
+        SELECT id
+        FROM companies
+        WHERE website_domain IS NOT NULL
+          AND LOWER(website_domain) = LOWER($1)
+          AND slug <> $2
+        LIMIT 1
+        `,
+        [safeWebsiteDomain, probe.companySlug]
+      );
+      if (domainCollisionRes.rows[0]) {
+        safeWebsiteDomain = null;
+      }
+    }
+
     const isVietnamCompany =
       probe.websiteDomain.endsWith(".vn") ||
       probe.jobs.some((j) => j.location_city === "hcm" || j.location_city === "hanoi");
@@ -210,7 +230,7 @@ export async function saveProbeResultToDb(
         probe.companySlug,
         probe.companyName,
         probe.websiteUrl,
-        probe.websiteDomain,
+        safeWebsiteDomain,
         probe.careersUrl,
         probe.sitemapUrl,
         probe.detectedChannel,
