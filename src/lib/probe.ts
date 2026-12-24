@@ -739,7 +739,15 @@ async function fetchAtsJsonJobs(
 }
 
 const JOB_PATH_HINT_RE =
-  /(tuyen-dung|tuyen_dung|viec-lam|careers?|jobs?|openings?|positions?|recruit)/i;
+  /(tuyen-dung|tuyen_dung|tim-viec-lam|viec-lam|careers?|jobs?|openings?|positions?|recruit)/i;
+
+const NON_JOB_LISTING_PATH_RE =
+  /(\/p\d+\.html$|\/tat-ca-viec-lam|\/tuyen-dung-noi-bo|\/viec-lam\/[^/]+-(?:[clde]\d+)+\.html$)/i;
+
+const GENERIC_OG_SITE_NAME_RE =
+  /^(laravel|next\.?js|nuxt\.?js|react(?:\s+app)?|vue(?:\s+app)?|vite(?:\s+app)?|wordpress|drupal|joomla|shopify|webflow|document|untitled|home|homepage|website|default|localhost)$/i;
+
+const STALE_SITEMAP_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
 function extractJsonLdJobPostings(html: string, baseUrl: string): RawCandidateJob[] {
   const $ = cheerio.load(html);
@@ -878,6 +886,7 @@ async function discoverRecruitmentSitemapUrls(
       }
 
       const path = parsedLoc.pathname;
+      if (NON_JOB_LISTING_PATH_RE.test(path)) return;
       const isRecruitmentSpecificSitemap = JOB_PATH_HINT_RE.test(current);
       if (
         (isRecruitmentSpecificSitemap && path !== "/" && path.split("/").filter(Boolean).length >= 2) ||
@@ -925,7 +934,7 @@ function extractCareersLinksFromHtml(
 
     if (resolved.origin !== origin) return;
     const path = resolved.pathname.replace(/\/+$/, "");
-    if (!path || path === normalizedBase) return;
+    if (!path || path === normalizedBase || NON_JOB_LISTING_PATH_RE.test(path)) return;
 
     const hasCareersBase =
       normalizedBase !== "" && normalizedBase !== "/" && JOB_PATH_HINT_RE.test(normalizedBase);
@@ -1037,7 +1046,12 @@ export async function probeCompanyUrl(
         const $ = cheerio.load(htmlRes.text);
         const ogSiteName = $('meta[property="og:site_name"]').attr("content")?.trim();
         const pageTitle = $("title").text().trim();
-        if (ogSiteName && ogSiteName.length <= 40) {
+        if (
+          ogSiteName &&
+          ogSiteName.length >= 2 &&
+          ogSiteName.length <= 40 &&
+          !GENERIC_OG_SITE_NAME_RE.test(ogSiteName)
+        ) {
           companyName = ogSiteName;
         } else if (pageTitle) {
           const cleanName = pageTitle.split(/[|\-–—:]/).pop()?.trim();
@@ -1085,12 +1099,28 @@ export async function probeCompanyUrl(
             norm.pathname
           );
 
+          const nowMs = Date.now();
+          const sitemapIsAbandoned =
+            sitemapResult.entries.length > 0 &&
+            sitemapResult.entries.every((e) => {
+              if (!e.lastmod) return false;
+              const ts = Date.parse(e.lastmod);
+              return Number.isFinite(ts) && nowMs - ts > STALE_SITEMAP_MAX_AGE_MS;
+            });
+
+          const activeSitemapEntries = sitemapIsAbandoned ? [] : sitemapResult.entries;
+          if (sitemapIsAbandoned) {
+            baseNotes.push(
+              `Bỏ qua sitemap đã quá cũ (>180 ngày không cập nhật) tại ${sitemapUrlsChecked.join(", ")}.`
+            );
+          }
+
           const merged = new Map<
             string,
             { url: string; lastmod: string | null; anchorTitle: string }
           >();
 
-          for (const item of sitemapResult.entries) {
+          for (const item of activeSitemapEntries) {
             const key = item.url.replace(/\/+$/, "");
             merged.set(key, {
               url: item.url,
@@ -1112,10 +1142,10 @@ export async function probeCompanyUrl(
             });
           }
 
-          if (sitemapResult.entries.length > 0) {
+          if (activeSitemapEntries.length > 0) {
             detectedChannel = "sitemap_xml";
             baseNotes.push(
-              `Tìm thấy ${sitemapResult.entries.length} URL tuyển dụng trong sitemap (${sitemapUrlsChecked.join(", ")}).`
+              `Tìm thấy ${activeSitemapEntries.length} URL tuyển dụng trong sitemap (${sitemapUrlsChecked.join(", ")}).`
             );
           } else if (htmlLinks.length > 0) {
             detectedChannel = "html_ssr";
