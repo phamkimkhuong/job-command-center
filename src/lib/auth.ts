@@ -1,5 +1,14 @@
+import { NextResponse, type NextRequest } from "next/server";
+
 export const SESSION_COOKIE_NAME = "jcc_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface AccessState {
+  authEnabled: boolean;
+  publicReadOnly: boolean;
+  authenticated: boolean;
+  canMutate: boolean;
+}
 
 function getAuthSecret(): string {
   return (
@@ -11,6 +20,11 @@ function getAuthSecret(): string {
 
 export function isAuthProtectionEnabled(): boolean {
   return Boolean(process.env.ADMIN_PASSWORD?.trim());
+}
+
+export function isPublicReadOnlyMode(): boolean {
+  const raw = process.env.PUBLIC_READ_ONLY?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "yes";
 }
 
 /**
@@ -94,13 +108,11 @@ export async function createSessionToken(): Promise<string> {
 }
 
 /**
- * Verifies the stateless HMAC session cookie (works in Next middleware & Node routes).
+ * Verifies a stateless HMAC session cookie strictly against ADMIN_PASSWORD.
+ * Returns false whenever ADMIN_PASSWORD is unset, failing closed for admin writes.
  */
-export async function verifySessionToken(token: string | undefined): Promise<boolean> {
-  if (!isAuthProtectionEnabled()) {
-    return true;
-  }
-  if (!token) {
+export async function isAuthenticatedAdmin(token: string | undefined): Promise<boolean> {
+  if (!isAuthProtectionEnabled() || !token) {
     return false;
   }
 
@@ -128,4 +140,61 @@ export async function verifySessionToken(token: string | undefined): Promise<boo
   } catch {
     return false;
   }
+}
+
+/**
+ * Resolves the effective access state for the current request across private mode,
+ * public read-only showcase mode (PUBLIC_READ_ONLY=true), and local dev mode.
+ */
+export async function getRequestAccessState(token: string | undefined): Promise<AccessState> {
+  const authEnabled = isAuthProtectionEnabled();
+  const publicReadOnly = isPublicReadOnlyMode();
+  const authenticated = await isAuthenticatedAdmin(token);
+  const canMutate = authEnabled ? authenticated : !publicReadOnly;
+  return { authEnabled, publicReadOnly, authenticated, canMutate };
+}
+
+/**
+ * Enforces admin (or optional n8n CRON_SECRET) permission inside API route handlers
+ * as defense-in-depth alongside src/proxy.ts. Returns a 401 response if denied.
+ */
+export async function authorizeMutationRequest(
+  request: NextRequest,
+  options: { allowCron?: boolean } = {}
+): Promise<NextResponse | null> {
+  if (
+    options.allowCron &&
+    isValidCronRequest(
+      request.headers.get("authorization"),
+      request.headers.get("x-cron-secret")
+    )
+  ) {
+    return null;
+  }
+
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const access = await getRequestAccessState(token);
+  if (access.canMutate) {
+    return null;
+  }
+
+  return NextResponse.json(
+    {
+      ok: false,
+      readOnly: access.publicReadOnly,
+      error: access.publicReadOnly
+        ? "Chế độ chỉ xem công khai — hãy đăng nhập Quản trị để thực hiện thao tác này"
+        : "Chưa đăng nhập hoặc phiên làm việc hết hạn",
+    },
+    { status: 401 }
+  );
+}
+
+/**
+ * Backward-compatible session verification helper; respects local dev mode only when
+ * PUBLIC_READ_ONLY is not enabled.
+ */
+export async function verifySessionToken(token: string | undefined): Promise<boolean> {
+  const access = await getRequestAccessState(token);
+  return access.canMutate;
 }

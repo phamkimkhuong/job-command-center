@@ -127,7 +127,7 @@ Những bài toán thực tế phát sinh trong quá trình vận hành và các
 | **Gemini API bản miễn phí thường xuyên gặp `429` / `503`** | Gọi 1 model cố định dễ hết hạn mức `RPM`/`RPD` hoặc quá tải khi chấm theo lô. | Lọc bỏ tin Senior/lệch stack/tin cũ >21 ngày miễn phí trước bằng [`classifyJobRelevance()`](./src/lib/job-filters.ts), sau đó xoay tua tự động qua 6 model (`2.5-flash-lite` → `3.5-flash-lite` → `3.5-flash` → `3.6-flash` → `3.8-flash` → `3-flash-preview`) kèm JSON `responseSchema` trong [`src/lib/gemini.ts`](./src/lib/gemini.ts). |
 | **Rủi ro SSRF khi người dùng dán URL tự do hoặc bị redirect nội bộ** | Live Probe đọc URL bên ngoài và đi theo HTTP redirect, có nguy cơ bị lợi dụng truy cập IP nội bộ trong mạng Docker. | Kiểm tra hostname và cả `finalUrl` sau redirect trong [`normalizeExternalUrl()`](./src/lib/url-safety.ts) & [`fetchTextSafe()`](./src/lib/probe.ts) để chặn `localhost`, dải private IPv4 (`10.x`, `172.16-31.x`, `192.168.x`), `169.254.x.x` và IPv6 link-local. |
 | **Cảnh báo `AbortError` trên React 19 / Next.js 16 StrictMode & lỗi `AggregateError` từ `pg`** | `AbortController.abort()` trong cleanup gây `unhandledRejection` ở chế độ dev; lỗi kết nối dual-stack (`::1` và `127.0.0.1`) trả `AggregateError` rỗng message; singleton Pool giữ lại mật khẩu cũ khi sửa `.env.local`. | Chuyển sang cờ `cancelled` trong [`useQueryFetch.ts`](./src/hooks/useQueryFetch.ts), bóc tách chi tiết `AggregateError` + mã lỗi SQL (`28P01`, `ENOTFOUND`, `ECONNREFUSED`, `3D000`, `42P01`) và tạo khóa `Pool` động theo `DATABASE_URL + PGSSL` trong [`src/lib/db.ts`](./src/lib/db.ts). |
-| **Xác thực song song cho Người dùng & Cron n8n trên Next.js 16** | Cần khóa toàn bộ Dashboard cho người dùng nhưng vẫn cho phép n8n gọi `POST /api/poll` tự động. | Xây dựng cookie HMAC-SHA256 không trạng thái (`jcc_session`, 7 ngày) kết hợp kiểm tra hằng số thời gian (`timingSafeStringEqual`) cho `x-cron-secret` / Bearer tại [`src/proxy.ts`](./src/proxy.ts) & [`src/lib/auth.ts`](./src/lib/auth.ts). |
+| **Mở xem công khai cho nhà tuyển dụng nhưng vẫn chống spam API & ghi DB** | Cần public dashboard làm portfolio showcase nhưng không được để khách lạ hay bot bấm quét công ty, sửa trạng thái CV hay đốt sạch quota Gemini miễn phí. | Triển khai `getRequestAccessState()` + `authorizeMutationRequest()` trong [`src/lib/auth.ts`](./src/lib/auth.ts) và [`src/proxy.ts`](./src/proxy.ts) hỗ trợ `PUBLIC_READ_ONLY=true`: mở `GET` đọc dữ liệu công khai, khóa `401` toàn bộ API ghi (`POST`/`PATCH`) và endpoint AI nếu chưa có cookie HMAC-SHA256 hợp lệ (hoặc `x-cron-secret` từ n8n trên `/api/poll`). |
 
 ---
 
@@ -147,8 +147,9 @@ Những bài toán thực tế phát sinh trong quá trình vận hành và các
 
 | Method & Route | Xác thực | Chức năng |
 | --- | --- | --- |
-| `GET /api/health` | Công khai | Kiểm tra container liveness (`?liveness=1`) và trạng thái kết nối PostgreSQL / schema V3 / biến môi trường. |
+| `GET /api/health` | Công khai | Kiểm tra container liveness (`?liveness=1`) và trạng thái PostgreSQL / schema V3 / cờ auth & public read-only. |
 | `POST /api/auth/login` & `logout` | Công khai | Kiểm tra `ADMIN_PASSWORD` theo constant-time và cấp/xóa HTTP-only HMAC cookie `jcc_session`. |
+| `GET /api/auth/session` | Công khai | Trả về trạng thái quyền hiện tại (`authEnabled`, `publicReadOnly`, `authenticated`, `canMutate`) cho UI. |
 | `GET /api/overview` | Session | Trả về `v_company_overview`, thống kê độ mới tin (`0-3d`, `4-7d`, `8-21d`, `>21d`), danh sách nền tảng và lịch sử chạy gần nhất. |
 | `GET` / `POST /api/companies` | Session | Lọc/tìm kiếm công ty đang theo dõi kèm số tin còn hạn 21 ngày, hoặc thêm công ty thủ công. |
 | `PATCH /api/companies/[id]` | Session | Bật/tắt `crawl_enabled`, cập nhật URL/kênh hoặc reset bộ đếm lỗi. |
@@ -193,6 +194,7 @@ job-command-center/
     │   └── api/...                # Các API Route Handlers
     └── components/
         ├── AppShell.tsx           # Thanh điều hướng & đăng xuất dùng chung
+        ├── AuthSessionProvider.tsx# Context quản lý trạng thái đăng nhập / chế độ chỉ xem
         ├── OverviewClient.tsx     # KPI, độ phủ nền tảng, lịch sử quét & Chat AI Copilot
         ├── CompaniesClient.tsx    # Công cụ Live Probe & danh sách công ty
         ├── JobsClient.tsx         # Bảng việc làm, bộ lọc & popup AI phân tích JD
@@ -224,6 +226,7 @@ Cấu hình `.env.local` (nếu bỏ trống `ADMIN_PASSWORD` khi chạy local s
 DATABASE_URL=postgresql://YOUR_DB_USER:YOUR_DB_PASSWORD@localhost:5432/job_aggregator
 PGSSL=false
 ADMIN_PASSWORD=your-strong-admin-password
+PUBLIC_READ_ONLY=false
 AUTH_SECRET=your-32-char-random-secret
 CRON_SECRET=your-cron-secret-for-n8n
 GEMINI_API_KEY=your-google-ai-studio-key

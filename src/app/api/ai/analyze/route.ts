@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authorizeMutationRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { analyzeJobForCandidate } from "@/lib/gemini";
@@ -7,6 +8,9 @@ import type { JobEnrichedRow } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  const denied = await authorizeMutationRequest(request);
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as {
       jobId?: number | string;

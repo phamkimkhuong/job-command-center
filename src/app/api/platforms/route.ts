@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authorizeMutationRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { fetchConsolidatedPlatforms } from "@/lib/platform-queries";
@@ -17,6 +18,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: NextRequest) {
+  const denied = await authorizeMutationRequest(request);
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as {
       code?: string;

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isValidCronRequest } from "@/lib/auth";
+import { authorizeMutationRequest, isValidCronRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import { saveProbeResultToDb } from "@/lib/persistence";
@@ -21,6 +21,9 @@ function resolveCrawlTargetUrl(company: CompanyRow): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await authorizeMutationRequest(request, { allowCron: true });
+  if (denied) return denied;
+
   let body: { batchSize?: number; channelFilter?: string } = {};
   try {
     body = (await request.json()) as { batchSize?: number; channelFilter?: string };

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Globe2, Loader2, Play, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Globe2, Loader2, Lock, Play, RefreshCw } from "lucide-react";
 import { AppShell } from "./AppShell";
+import { useAuthSession } from "./AuthSessionProvider";
 import { RelativeDateText } from "./StatusBadges";
 import { useQueryFetch } from "@/hooks/useQueryFetch";
 import { formatScanMethodLabel } from "@/lib/labels";
@@ -56,7 +58,11 @@ export function PlatformsClient() {
   const [runResults, setRunResults] = useState<PollCompanyOutcome[]>([]);
   const [pollError, setPollError] = useState<string | null>(null);
 
+  const { loading: sessionLoading, canMutate } = useAuthSession();
+  const isReadOnly = sessionLoading || !canMutate;
+
   async function togglePlatformTracked(p: PlatformRow) {
+    if (isReadOnly) return;
     try {
       const res = await fetch("/api/platforms", {
         method: "PATCH",
@@ -84,6 +90,7 @@ export function PlatformsClient() {
   }
 
   async function triggerRoundRobin() {
+    if (isReadOnly) return;
     setRunningPoll(true);
     setPollError(null);
     try {
@@ -146,7 +153,8 @@ export function PlatformsClient() {
             <select
               value={batchSize}
               onChange={(e) => setBatchSize(Number.parseInt(e.target.value, 10))}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              disabled={isReadOnly}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium disabled:bg-slate-100"
             >
               <option value={5}>5 công ty mỗi lượt</option>
               <option value={10}>10 công ty mỗi lượt</option>
@@ -157,7 +165,8 @@ export function PlatformsClient() {
             <select
               value={channelFilter}
               onChange={(e) => setChannelFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              disabled={isReadOnly}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium disabled:bg-slate-100"
             >
               <option value="all">Tất cả hình thức web &amp; cổng chuẩn</option>
               <option value="ats_api">Chỉ cổng tuyển dụng chuẩn</option>
@@ -168,11 +177,13 @@ export function PlatformsClient() {
             <button
               type="button"
               onClick={() => void triggerRoundRobin()}
-              disabled={runningPoll}
+              disabled={isReadOnly || runningPoll}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
               {runningPoll ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : !sessionLoading && !canMutate ? (
+                <Lock className="h-4 w-4" />
               ) : (
                 <Play className="h-4 w-4" />
               )}
@@ -180,6 +191,19 @@ export function PlatformsClient() {
             </button>
           </div>
         </div>
+
+        {!sessionLoading && !canMutate && (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span>
+              Chế độ Chỉ xem: Kích hoạt quét thủ công và bật/tắt nguồn tin yêu cầu{" "}
+              <Link href="/login?next=/platforms" className="font-semibold text-indigo-600 hover:underline">
+                đăng nhập Quản trị
+              </Link>
+              . (Lịch tự động từ n8n vẫn chạy ngầm bình thường.)
+            </span>
+          </div>
+        )}
 
         {pollError && (
           <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -282,11 +306,12 @@ export function PlatformsClient() {
                     <button
                       type="button"
                       onClick={() => void togglePlatformTracked(p)}
+                      disabled={isReadOnly}
                       className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium border ${
                         p.is_tracked
                           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-slate-100 text-slate-500"
-                      }`}
+                      } ${isReadOnly ? "cursor-default" : ""}`}
                     >
                       {p.is_tracked ? "Đang theo dõi" : "Tạm dừng"}
                     </button>

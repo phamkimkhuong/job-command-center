@@ -1,18 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  isAuthProtectionEnabled,
+  getRequestAccessState,
   isValidCronRequest,
   SESSION_COOKIE_NAME,
-  verifySessionToken,
 } from "./lib/auth";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/health"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/session",
+  "/api/health",
+];
 
 export async function proxy(request: NextRequest) {
-  if (!isAuthProtectionEnabled()) {
-    return NextResponse.next();
-  }
-
   const { pathname } = request.nextUrl;
   if (
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
@@ -33,14 +34,22 @@ export async function proxy(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const authenticated = await verifySessionToken(token);
-  if (authenticated) {
+  const access = await getRequestAccessState(token);
+  const isReadMethod = request.method === "GET" || request.method === "HEAD";
+
+  if (access.canMutate || (access.publicReadOnly && isReadMethod)) {
     return NextResponse.next();
   }
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json(
-      { ok: false, error: "Chưa đăng nhập hoặc phiên làm việc hết hạn" },
+      {
+        ok: false,
+        readOnly: access.publicReadOnly,
+        error: access.publicReadOnly
+          ? "Chế độ chỉ xem công khai — hãy đăng nhập Quản trị để thực hiện thao tác này"
+          : "Chưa đăng nhập hoặc phiên làm việc hết hạn",
+      },
       { status: 401 }
     );
   }

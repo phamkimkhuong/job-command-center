@@ -127,7 +127,7 @@ Key real-world bugs and architectural constraints encountered during production 
 | **Free-tier Gemini `429`/`503` rate-limit interruptions** | Single-model LLM endpoints fail frequently under free-tier `RPM`/`RPD` spikes or batch scoring. | Combined zero-token pre-filtering ([`classifyJobRelevance()`](./src/lib/job-filters.ts)) with a 6-model fallback chain (`2.5-flash-lite` → `3.5-flash-lite` → `3.5-flash` → `3.6-flash` → `3.8-flash` → `3-flash-preview`) and strict JSON `responseSchema` in [`src/lib/gemini.ts`](./src/lib/gemini.ts). |
 | **SSRF risks on user-submitted career URLs & redirects** | Live Probe accepts arbitrary external URLs and follows HTTP redirects, creating risk of probing loopback/private Docker network hosts. | Built [`normalizeExternalUrl()`](./src/lib/url-safety.ts) and post-redirect `finalUrl` checks inside [`fetchTextSafe()`](./src/lib/probe.ts) blocking `localhost`, RFC1918 (`10.x`, `172.16-31.x`, `192.168.x`), `169.254.x.x`, IPv6 ULA/link-local, and embedded credentials. |
 | **React 19 / Next.js 16 StrictMode `AbortError` noise & `pg` `AggregateError`** | `AbortController.abort()` on unmount threw noisy dev warnings in Next.js 16 StrictMode; dual-stack Postgres connection failures (`::1` + `127.0.0.1`) surfaced blank `Error.message` strings; pool singletons cached stale `.env.local` credentials. | Replaced effect aborts with a clean cancellation boolean in [`useQueryFetch.ts`](./src/hooks/useQueryFetch.ts), flattened `AggregateError` SQL diagnostics in [`src/lib/db.ts`](./src/lib/db.ts), and keyed the global `Pool` instance by `connectionString + ssl`. |
-| **Dual human + cron authentication without Edge incompatibilities** | Dashboard pages needed session cookies while n8n scheduled cron needed stateless machine auth on `/api/poll`. | Implemented Web Crypto HMAC-SHA256 stateless cookies (`jcc_session`, 7-day TTL) + constant-time `timingSafeStringEqual()` for `x-cron-secret` / Bearer verification inside Next.js 16 [`src/proxy.ts`](./src/proxy.ts) & [`src/lib/auth.ts`](./src/lib/auth.ts). |
+| **Dual human + cron authentication & public showcase isolation** | Portfolio demos need public read access for recruiters without exposing Postgres writes, scraping triggers, or Gemini API quota to anonymous internet bots. | Built `getRequestAccessState()` + `authorizeMutationRequest()` in [`src/lib/auth.ts`](./src/lib/auth.ts) and [`src/proxy.ts`](./src/proxy.ts) supporting `PUBLIC_READ_ONLY=true` showcase mode: public `GET` reads require zero login while all `POST`/`PATCH` mutations & AI endpoints fail closed (`401`) unless authenticated with an HMAC-SHA256 `jcc_session` cookie (or `x-cron-secret` on `/api/poll`). |
 
 ---
 
@@ -148,8 +148,9 @@ Key real-world bugs and architectural constraints encountered during production 
 
 | Method & Route | Auth | Purpose |
 | --- | --- | --- |
-| `GET /api/health` | Public | Liveness (`?liveness=1`) and readiness check (PostgreSQL connection, V3 schema verification, env configuration flags). |
+| `GET /api/health` | Public | Liveness (`?liveness=1`) and readiness check (PostgreSQL connection, V3 schema verification, auth/public-read-only flags). |
 | `POST /api/auth/login` & `logout` | Public | Verifies `ADMIN_PASSWORD` with constant-time check and issues/clears `jcc_session` HTTP-only HMAC cookie. |
+| `GET /api/auth/session` | Public | Reports effective `authEnabled`, `publicReadOnly`, `authenticated`, and `canMutate` UI capabilities. |
 | `GET /api/overview` | Session | Returns `v_company_overview`, job freshness buckets (`0-3d`, `4-7d`, `8-21d`, `>21d`), consolidated platforms, recent crawl/discovery runs, and top jobs. |
 | `GET` / `POST /api/companies` | Session | Lists/filters tracked companies with 21-day open job counts, or manually registers a company URL. |
 | `PATCH /api/companies/[id]` | Session | Toggles `crawl_enabled`, edits channel/URL/interval, or resets consecutive failure counters. |
@@ -194,6 +195,7 @@ job-command-center/
     │   └── api/...                # Route handlers documented above
     └── components/
         ├── AppShell.tsx           # Shared navigation & session controls
+        ├── AuthSessionProvider.tsx# Client session/read-only state context
         ├── OverviewClient.tsx     # KPI cards, platform split, runs feed, AI Copilot chat
         ├── CompaniesClient.tsx    # Live probe workbench & company crawl manager
         ├── JobsClient.tsx         # Multi-filter job list, pipeline selector, Gemini JD breakdown
@@ -225,6 +227,7 @@ Configure `.env.local` (leave `ADMIN_PASSWORD` blank during local dev if you wan
 DATABASE_URL=postgresql://YOUR_DB_USER:YOUR_DB_PASSWORD@localhost:5432/job_aggregator
 PGSSL=false
 ADMIN_PASSWORD=your-strong-admin-password
+PUBLIC_READ_ONLY=false
 AUTH_SECRET=your-32-char-random-secret
 CRON_SECRET=your-cron-secret-for-n8n
 GEMINI_API_KEY=your-google-ai-studio-key

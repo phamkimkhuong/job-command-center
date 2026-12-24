@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authorizeMutationRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-error";
 import { dbQuery } from "@/lib/db";
 import type { ApplicationStatus, JobEnrichedRow } from "@/lib/types";
@@ -18,6 +19,9 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await authorizeMutationRequest(request);
+  if (denied) return denied;
+
   const { id } = await context.params;
   const jobId = Number.parseInt(id, 10);
   if (!Number.isInteger(jobId) || jobId <= 0) {

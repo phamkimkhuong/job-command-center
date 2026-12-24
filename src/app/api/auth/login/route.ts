@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   createSessionToken,
   isAuthProtectionEnabled,
+  isPublicReadOnlyMode,
   SESSION_COOKIE_NAME,
   timingSafeStringEqual,
 } from "@/lib/auth";
@@ -10,6 +11,17 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   if (!isAuthProtectionEnabled()) {
+    if (isPublicReadOnlyMode()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Chế độ Xem công khai đang bật nhưng chưa cấu hình ADMIN_PASSWORD trên server để đăng nhập Quản trị.",
+        },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
       ok: true,
       message: "ADMIN_PASSWORD chưa bật — chế độ dev không cần đăng nhập",

@@ -12,12 +12,14 @@ import {
   Database,
   ExternalLink,
   Globe2,
+  Lock,
   Play,
   RefreshCw,
   Send,
   Sparkles,
 } from "lucide-react";
 import { AppShell } from "./AppShell";
+import { useAuthSession } from "./AuthSessionProvider";
 import {
   ChannelBadge,
   FreshnessBadge,
@@ -82,7 +84,11 @@ export function OverviewClient() {
   } | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
 
+  const { loading: sessionLoading, canMutate } = useAuthSession();
+  const isReadOnly = sessionLoading || !canMutate;
+
   async function runQuickBatch() {
+    if (isReadOnly) return;
     setPolling(true);
     setPollFeedback(null);
     try {
@@ -117,6 +123,7 @@ export function OverviewClient() {
 
   async function askCopilot(e: FormEvent, preset?: string) {
     e.preventDefault();
+    if (isReadOnly) return;
     const prompt = (preset || question).trim();
     if (!prompt) return;
     if (preset) setQuestion(preset);
@@ -166,10 +173,19 @@ export function OverviewClient() {
           <button
             type="button"
             onClick={runQuickBatch}
-            disabled={polling || !data?.ok}
+            disabled={isReadOnly || polling || !data?.ok}
+            title={
+              !sessionLoading && !canMutate
+                ? "Cần đăng nhập Quản trị để kích hoạt quét mới"
+                : undefined
+            }
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
           >
-            <Play className="h-4 w-4" />
+            {!sessionLoading && !canMutate ? (
+              <Lock className="h-4 w-4" />
+            ) : (
+              <Play className="h-4 w-4" />
+            )}
             <span>{polling ? "Đang tìm tin mới..." : "Quét tìm tin mới (10 công ty)"}</span>
           </button>
           <button
@@ -416,8 +432,8 @@ export function OverviewClient() {
                 key={preset}
                 type="button"
                 onClick={(e) => void askCopilot(e, preset)}
-                disabled={chatLoading}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100"
+                disabled={isReadOnly || chatLoading}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-100 disabled:opacity-50"
               >
                 {preset}
               </button>
@@ -429,18 +445,36 @@ export function OverviewClient() {
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ví dụ: Có việc React Native nào mới đăng tuần này không?"
-              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
+              disabled={isReadOnly}
+              placeholder={
+                !sessionLoading && !canMutate
+                  ? "Đăng nhập Quản trị để chat trực tiếp với Trợ lý AI"
+                  : "Ví dụ: Có việc React Native nào mới đăng tuần này không?"
+              }
+              className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"
             />
             <button
               type="submit"
-              disabled={chatLoading || !question.trim()}
+              disabled={isReadOnly || chatLoading || !question.trim()}
               aria-label="Gửi câu hỏi"
               className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
             </button>
           </form>
+
+          {!sessionLoading && !canMutate && (
+            <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <span>
+                Tính năng hỏi đáp AI trực tiếp yêu cầu{" "}
+                <Link href="/login?next=/" className="font-semibold text-indigo-600 hover:underline">
+                  đăng nhập Quản trị
+                </Link>{" "}
+                để bảo vệ hạn mức API.
+              </span>
+            </div>
+          )}
 
           {chatError && (
             <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
   FlaskConical,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,6 +17,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { AppShell } from "./AppShell";
+import { useAuthSession } from "./AuthSessionProvider";
 import { ChannelBadge, FreshnessBadge, RelativeDateText } from "./StatusBadges";
 import { useQueryFetch } from "@/hooks/useQueryFetch";
 import { formatLocationLabel } from "@/lib/labels";
@@ -93,7 +96,11 @@ export function CompaniesClient() {
   const [newUrl, setNewUrl] = useState("");
   const [addingManual, setAddingManual] = useState(false);
 
+  const { loading: sessionLoading, canMutate } = useAuthSession();
+  const isReadOnly = sessionLoading || !canMutate;
+
   async function runProbe(action: "preview" | "save", overrideUrl?: string) {
+    if (isReadOnly) return;
     const targetUrl = (overrideUrl || probeUrl).trim();
     if (!targetUrl) return;
     if (overrideUrl) setProbeUrl(overrideUrl);
@@ -135,6 +142,7 @@ export function CompaniesClient() {
   }
 
   async function toggleCompanyCrawl(company: CompanyRow) {
+    if (isReadOnly) return;
     try {
       const res = await fetch(`/api/companies/${company.id}`, {
         method: "PATCH",
@@ -160,6 +168,7 @@ export function CompaniesClient() {
   }
 
   async function resetCompanyErrors(company: CompanyRow) {
+    if (isReadOnly) return;
     try {
       const res = await fetch(`/api/companies/${company.id}`, {
         method: "PATCH",
@@ -174,7 +183,7 @@ export function CompaniesClient() {
 
   async function handleManualAdd(e: FormEvent) {
     e.preventDefault();
-    if (!newName.trim() || !newUrl.trim()) return;
+    if (isReadOnly || !newName.trim() || !newUrl.trim()) return;
     setAddingManual(true);
     try {
       const res = await fetch("/api/companies", {
@@ -226,14 +235,27 @@ export function CompaniesClient() {
                 key={sample.url}
                 type="button"
                 onClick={() => void runProbe("preview", sample.url)}
-                disabled={probing}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                disabled={isReadOnly || probing}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
               >
                 {sample.label}
               </button>
             ))}
           </div>
         </div>
+
+        {!sessionLoading && !canMutate && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span>
+              Chế độ Chỉ xem: Công cụ kiểm tra URL trực tiếp và lưu công ty mới yêu cầu{" "}
+              <Link href="/login?next=/companies" className="font-semibold text-indigo-600 hover:underline">
+                đăng nhập Quản trị
+              </Link>
+              .
+            </span>
+          </div>
+        )}
 
         <form
           onSubmit={(e) => {
@@ -246,16 +268,19 @@ export function CompaniesClient() {
             type="text"
             value={probeUrl}
             onChange={(e) => setProbeUrl(e.target.value)}
+            disabled={isReadOnly}
             placeholder="Dán đường dẫn trang tuyển dụng (ví dụ: https://homenest.com.vn/tuyen-dung)"
-            className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
+            className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none disabled:bg-slate-100"
           />
           <button
             type="submit"
-            disabled={probing || !probeUrl.trim()}
+            disabled={isReadOnly || probing || !probeUrl.trim()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {probing ? (
               <Loader2 className="h-4 w-4 animate-spin" />
+            ) : !sessionLoading && !canMutate ? (
+              <Lock className="h-4 w-4" />
             ) : (
               <Search className="h-4 w-4" />
             )}
@@ -266,7 +291,7 @@ export function CompaniesClient() {
             <button
               type="button"
               onClick={() => void runProbe("save")}
-              disabled={savingProbe}
+              disabled={isReadOnly || savingProbe}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
               {savingProbe ? (
@@ -445,19 +470,21 @@ export function CompaniesClient() {
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
+              disabled={isReadOnly}
               placeholder="Tên công ty..."
-              className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+              className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none disabled:bg-slate-100"
             />
             <input
               type="text"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
+              disabled={isReadOnly}
               placeholder="Link trang tuyển dụng..."
-              className="w-56 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none"
+              className="w-56 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-slate-500 focus:outline-none disabled:bg-slate-100"
             />
             <button
               type="submit"
-              disabled={addingManual || !newName.trim() || !newUrl.trim()}
+              disabled={isReadOnly || addingManual || !newName.trim() || !newUrl.trim()}
               className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -601,38 +628,43 @@ export function CompaniesClient() {
                           <button
                             type="button"
                             onClick={() => void toggleCompanyCrawl(company)}
+                            disabled={isReadOnly}
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
                               company.crawl_enabled
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                 : "border-slate-200 bg-slate-100 text-slate-600"
-                            }`}
+                            } ${isReadOnly ? "cursor-default" : ""}`}
                           >
                             {company.crawl_enabled ? "Đang bật" : "Đang tắt"}
                           </button>
                         </td>
                         <td className="px-3.5 py-3">
-                          <div className="flex items-center gap-1.5">
-                            {targetUrl && (
-                              <button
-                                type="button"
-                                onClick={() => void runProbe("preview", targetUrl)}
-                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                              >
-                                Kiểm tra lại
-                              </button>
-                            )}
-                            {company.consecutive_failures > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => void resetCompanyErrors(company)}
-                                title="Xóa cảnh báo lỗi và bật quét lại"
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-100"
-                              >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>Thử lại</span>
-                              </button>
-                            )}
-                          </div>
+                          {isReadOnly ? (
+                            <span className="text-[11px] text-slate-400">Chỉ xem</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              {targetUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => void runProbe("preview", targetUrl)}
+                                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                >
+                                  Kiểm tra lại
+                                </button>
+                              )}
+                              {company.consecutive_failures > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => void resetCompanyErrors(company)}
+                                  title="Xóa cảnh báo lỗi và bật quét lại"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-100"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Thử lại</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

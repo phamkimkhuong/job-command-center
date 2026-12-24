@@ -5,11 +5,13 @@ import {
   Bot,
   ExternalLink,
   Loader2,
+  Lock,
   RefreshCw,
   Sparkles,
   X,
 } from "lucide-react";
 import { AppShell } from "./AppShell";
+import { useAuthSession } from "./AuthSessionProvider";
 import { ChannelBadge, FreshnessBadge, ScoreBadge } from "./StatusBadges";
 import { useQueryFetch } from "@/hooks/useQueryFetch";
 import {
@@ -67,7 +69,11 @@ export function JobsClient() {
   const [analysis, setAnalysis] = useState<AiAnalysisResult | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
 
+  const { loading: sessionLoading, canMutate } = useAuthSession();
+  const isReadOnly = sessionLoading || !canMutate;
+
   async function updateJobStatus(jobId: number, newStatus: ApplicationStatus) {
+    if (isReadOnly) return;
     try {
       const res = await fetch(`/api/jobs/${jobId}`, {
         method: "PATCH",
@@ -92,6 +98,7 @@ export function JobsClient() {
   }
 
   async function runAiAnalyze(job: JobEnrichedRow) {
+    if (isReadOnly) return;
     setSelectedJob(job);
     setAnalysis(null);
     setAnalyzeError(null);
@@ -358,26 +365,44 @@ export function JobsClient() {
                       <button
                         type="button"
                         onClick={() => void runAiAnalyze(job)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        disabled={isReadOnly}
+                        title={
+                          !sessionLoading && !canMutate
+                            ? "Đăng nhập Quản trị để phân tích chuyên sâu bằng Gemini AI"
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        {!sessionLoading && !canMutate ? (
+                          <Lock className="h-3.5 w-3.5" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        )}
                         <span>AI phân tích theo CV</span>
                       </button>
 
-                      <select
-                        value={job.application_status}
-                        onChange={(e) =>
-                          void updateJobStatus(job.id, e.target.value as ApplicationStatus)
-                        }
-                        aria-label="Trạng thái ứng tuyển"
-                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
-                      >
-                        {APPLICATION_STATUS_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      {isReadOnly ? (
+                        <span className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+                          {APPLICATION_STATUS_OPTIONS.find(
+                            (opt) => opt.value === job.application_status
+                          )?.label || job.application_status}
+                        </span>
+                      ) : (
+                        <select
+                          value={job.application_status}
+                          onChange={(e) =>
+                            void updateJobStatus(job.id, e.target.value as ApplicationStatus)
+                          }
+                          aria-label="Trạng thái ứng tuyển"
+                          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                        >
+                          {APPLICATION_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
                 </div>

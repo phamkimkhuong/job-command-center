@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authorizeMutationRequest } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
 import { findExistingDedupeKeys, saveProbeResultToDb } from "@/lib/persistence";
 import { probeCompanyUrl } from "@/lib/probe";
@@ -6,6 +7,9 @@ import { probeCompanyUrl } from "@/lib/probe";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  const denied = await authorizeMutationRequest(request);
+  if (denied) return denied;
+
   try {
     const body = (await request.json()) as {
       url?: string;
