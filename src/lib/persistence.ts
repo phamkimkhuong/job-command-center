@@ -27,7 +27,7 @@ function resolvePlatformMetadata(platformCode: string): {
   name: string;
   group: "company_web" | "domestic_board" | "international_board" | "ats_platform";
   region: "domestic" | "international";
-  scanMethod: "ats_api" | "sitemap_html" | "crawl4ai" | "brave_pd";
+  scanMethod: "ats_api" | "rss_api" | "sitemap_html" | "crawl4ai" | "brave_pd";
 } {
   const map: Record<
     string,
@@ -35,7 +35,7 @@ function resolvePlatformMetadata(platformCode: string): {
       name: string;
       group: "company_web" | "domestic_board" | "international_board" | "ats_platform";
       region: "domestic" | "international";
-      scanMethod: "ats_api" | "sitemap_html" | "crawl4ai" | "brave_pd";
+      scanMethod: "ats_api" | "rss_api" | "sitemap_html" | "crawl4ai" | "brave_pd";
     }
   > = {
     company_web: {
@@ -85,6 +85,18 @@ function resolvePlatformMetadata(platformCode: string): {
       group: "ats_platform",
       region: "international",
       scanMethod: "ats_api",
+    },
+    breezy: {
+      name: "Breezy HR ATS",
+      group: "ats_platform",
+      region: "international",
+      scanMethod: "ats_api",
+    },
+    teamtailor: {
+      name: "Teamtailor ATS",
+      group: "ats_platform",
+      region: "international",
+      scanMethod: "rss_api",
     },
     workday: {
       name: "Workday ATS",
@@ -186,6 +198,16 @@ export async function saveProbeResultToDb(
       !probe.blockedReason &&
       ["ats_api", "sitemap_xml", "schema_jsonld", "html_ssr"].includes(probe.detectedChannel);
 
+    const probeOutcome = probe.blockedReason
+      ? "blocked"
+      : probe.stats.keptCount > 0
+        ? "ok_has_jobs"
+        : probe.stats.totalExtracted > 0
+          ? "ok_filtered_zero"
+          : probe.atsProvider
+            ? "ok_no_openings"
+            : "empty_parser";
+
     const companyRes = await client.query<{ id: number }>(
       `
       INSERT INTO companies (
@@ -242,6 +264,11 @@ export async function saveProbeResultToDb(
           robots_allowed: probe.robotsAllowed,
           sitemaps_checked: probe.sitemapUrlsChecked,
           schema_jsonld_count: probe.schemaJsonLdCount,
+          raw_jobs_seen: probe.stats.totalExtracted,
+          kept_jobs_count: probe.stats.keptCount,
+          dropped_jobs_count: probe.stats.droppedCount,
+          fresh_21d_count: probe.stats.fresh21dCount,
+          probe_outcome: probeOutcome,
           notes: probe.notes,
         }),
         crawlEnabled,

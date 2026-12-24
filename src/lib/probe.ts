@@ -423,6 +423,30 @@ export function detectAtsFromUrl(urlStr: string): DetectedAtsTarget {
     };
   }
 
+  if (host.endsWith(".breezy.hr") && host !== "breezy.hr") {
+    const slug = host.replace(/\.breezy\.hr$/, "");
+    if (slug && slug !== "www" && slug !== "app") {
+      return {
+        atsProvider: "breezy",
+        atsAccountSlug: slug,
+        companyNameHint: titleFromSlug(slug),
+        platformCode: "breezy",
+      };
+    }
+  }
+
+  if (host.endsWith(".teamtailor.com") && host !== "teamtailor.com") {
+    const slug = host.replace(/\.teamtailor\.com$/, "");
+    if (slug && slug !== "www" && slug !== "app") {
+      return {
+        atsProvider: "teamtailor",
+        atsAccountSlug: slug,
+        companyNameHint: titleFromSlug(slug),
+        platformCode: "teamtailor",
+      };
+    }
+  }
+
   if (host === "hiring.base.vn") {
     return {
       atsProvider: "base_vn",
@@ -472,6 +496,16 @@ function detectEmbeddedAtsInHtml(html: string): DetectedAtsTarget | null {
       provider: "recruitee",
       platformCode: "recruitee",
     },
+    {
+      regex: /https?:\/\/([a-z0-9_-]+)\.breezy\.hr/i,
+      provider: "breezy",
+      platformCode: "breezy",
+    },
+    {
+      regex: /https?:\/\/([a-z0-9_-]+)\.teamtailor\.com/i,
+      provider: "teamtailor",
+      platformCode: "teamtailor",
+    },
   ];
 
   for (const item of patterns) {
@@ -494,6 +528,13 @@ async function fetchAtsJsonJobs(
   slug: string,
   sourceUrl: string
 ): Promise<{ ok: boolean; jobs: RawCandidateJob[]; error?: string }> {
+  if (/[\s&]/.test(slug)) {
+    return {
+      ok: false,
+      jobs: [],
+      error: `ATS slug không hợp lệ ("${slug}")`,
+    };
+  }
   const isEu = sourceUrl.includes(".eu.");
 
   if (provider === "greenhouse") {
@@ -731,6 +772,90 @@ async function fetchAtsJsonJobs(
     return { ok: true, jobs };
   }
 
+  if (provider === "breezy") {
+    const res = await fetchTextSafe(
+      `https://${encodeURIComponent(slug)}.breezy.hr/json`,
+      "application/json"
+    );
+    if (!res.ok) return { ok: false, jobs: [], error: res.error };
+
+    const parsed = parseJsonSafe<
+      Array<{
+        id?: string;
+        name?: string;
+        url?: string;
+        published_date?: string;
+        type?: { name?: string };
+        location?: {
+          name?: string;
+          city?: string;
+          country?: { name?: string };
+          is_remote?: boolean;
+          remote_details?: { value?: string; label?: string };
+        };
+      }>
+    >(res.text, "Breezy");
+    if (!parsed.ok) return { ok: false, jobs: [], error: parsed.error };
+    const data = Array.isArray(parsed.data) ? parsed.data : [];
+
+    const jobs: RawCandidateJob[] = data.map((j) => {
+      const locParts = [j.location?.name || j.location?.city, j.location?.country?.name].filter(
+        Boolean
+      );
+      const isRemote = Boolean(j.location?.is_remote);
+      const rawLoc = locParts.join(", ") || (isRemote ? "Remote" : null);
+      return {
+        external_job_id: j.id || null,
+        title: j.name || "Untitled",
+        job_url: j.url || sourceUrl,
+        apply_url: j.url || null,
+        location_raw: isRemote && rawLoc && !/remote/i.test(rawLoc) ? `Remote (${rawLoc})` : rawLoc,
+        work_mode_hint: isRemote ? "remote" : null,
+        employment_type: j.type?.name || null,
+        salary_raw: null,
+        posted_at: j.published_date || null,
+        description_text: j.location?.remote_details?.label || "",
+      };
+    });
+    return { ok: true, jobs };
+  }
+
+  if (provider === "teamtailor") {
+    const res = await fetchTextSafe(
+      `https://${encodeURIComponent(slug)}.teamtailor.com/jobs.rss`,
+      "application/rss+xml,application/xml,text/xml,*/*"
+    );
+    if (!res.ok) return { ok: false, jobs: [], error: res.error };
+
+    const $ = cheerio.load(res.text, { xmlMode: true });
+    const jobs: RawCandidateJob[] = [];
+    $("item").each((_, el) => {
+      const title = $(el).find("title").first().text().trim();
+      const link = $(el).find("link").first().text().trim();
+      if (!title || !link) return;
+      const pubDate = $(el).find("pubDate").first().text().trim();
+      const guid = $(el).find("guid").first().text().trim() || null;
+      const remoteStatus = $(el).find("remoteStatus").first().text().trim();
+      const locName = $(el).find("tt\\:name, name").first().text().trim();
+      const locCountry = $(el).find("tt\\:country, country").first().text().trim();
+      const descRaw = $(el).find("description").first().text().trim();
+      const parsedDate = pubDate ? Date.parse(pubDate) : Number.NaN;
+      jobs.push({
+        external_job_id: guid,
+        title,
+        job_url: link,
+        apply_url: link,
+        location_raw: locName || locCountry || (/remote/i.test(remoteStatus) ? "Remote" : null),
+        work_mode_hint: /remote/i.test(remoteStatus) ? "remote" : null,
+        employment_type: null,
+        salary_raw: null,
+        posted_at: Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString() : null,
+        description_text: stripHtmlToText(descRaw),
+      });
+    });
+    return { ok: true, jobs };
+  }
+
   return {
     ok: false,
     jobs: [],
@@ -742,10 +867,13 @@ const JOB_PATH_HINT_RE =
   /(tuyen-dung|tuyen_dung|tim-viec-lam|viec-lam|careers?|jobs?|openings?|positions?|recruit)/i;
 
 const NON_JOB_LISTING_PATH_RE =
-  /(\/p\d+\.html$|\/tat-ca-viec-lam|\/tuyen-dung-noi-bo|\/viec-lam\/[^/]+-(?:[clde]\d+)+\.html$)/i;
+  /(\/p\d+\.html$|\/tat-ca-viec-lam|\/tuyen-dung-noi-bo|\/viec-lam\/[^/]+-(?:[clde]\d+)+\.html$|\/job-(?:region|category|tag|skill)\/|\/jobs\/tag\/|\/(?:category|tag)\/)/i;
 
 const GENERIC_OG_SITE_NAME_RE =
-  /^(laravel|next\.?js|nuxt\.?js|react(?:\s+app)?|vue(?:\s+app)?|vite(?:\s+app)?|wordpress|drupal|joomla|shopify|webflow|document|untitled|home|homepage|website|default|localhost)$/i;
+  /^(laravel|php[\s_.-]*\d.*|apache.*|nginx.*|next\.?js|nuxt\.?js|react(?:\s+app)?|vue(?:\s+app)?|vite(?:\s+app)?|wordpress|drupal|joomla|shopify|webflow|document|untitled|home|homepage|website|default|localhost|about\s*us|careers?|jobs?|tuyển\s*dụng|careers-page\.com|index|welcome)$/i;
+
+const MATERIAL_ICON_TOKENS_RE =
+  /\b(attach_money|location_on|schedule|work_outline|business_center|arrow_forward|chevron_right|open_in_new|alarm|payments|place)\b/gi;
 
 const STALE_SITEMAP_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
@@ -949,12 +1077,18 @@ function extractCareersLinksFromHtml(
 
     if (!looksLikeChildJob) return;
 
-    const rawText = $(el).text().replace(/\s+/g, " ").trim();
+    const rawText = $(el)
+      .text()
+      .replace(MATERIAL_ICON_TOKENS_RE, " ")
+      .replace(/^\s*(?:xem\s+th[eê]m|chi\s+ti[eế]t|hot|m[ớo]i)\s*[:\-–—]\s*/i, "")
+      .replace(/\s*[uứ]ng\s*tuy[eể]n(?:\s+ngay)?\s*$/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
     const isGenericCta =
       /^(xem\s*(chi\s*ti[eế]t|th[eê]m)|chi\s*ti[eế]t|[uứ]ng\s*tuy[eể]n(\s*ngay)?|apply(\s*now)?|learn\s*more|read\s*more|view\s*(details?|job))$/i.test(
         rawText
       );
-    const text = isGenericCta ? "" : rawText;
+    const text = isGenericCta ? "" : rawText.slice(0, 120);
     const cleanUrl = `${resolved.origin}${resolved.pathname}`;
     if (!seen.has(cleanUrl) || (text.length > (seen.get(cleanUrl)?.length || 0) && text.length <= 120)) {
       seen.set(cleanUrl, text);
@@ -1007,7 +1141,18 @@ export async function probeCompanyUrl(
 
   if (ats.atsProvider && ats.atsAccountSlug) {
     companyName = ats.companyNameHint || companyName;
-    if (["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee"].includes(ats.atsProvider)) {
+    if (
+      [
+        "greenhouse",
+        "lever",
+        "ashby",
+        "workable",
+        "smartrecruiters",
+        "recruitee",
+        "breezy",
+        "teamtailor",
+      ].includes(ats.atsProvider)
+    ) {
       baseNotes.push(`Nhận diện trực tiếp ATS API (${ats.atsProvider}/${ats.atsAccountSlug}).`);
       const apiRes = await fetchAtsJsonJobs(ats.atsProvider, ats.atsAccountSlug, norm.canonicalUrl);
       if (apiRes.ok) {
@@ -1054,8 +1199,18 @@ export async function probeCompanyUrl(
         ) {
           companyName = ogSiteName;
         } else if (pageTitle) {
-          const cleanName = pageTitle.split(/[|\-–—:]/).pop()?.trim();
-          if (cleanName && cleanName.length >= 2 && cleanName.length <= 36 && !/tuyển dụng|career|job/i.test(cleanName)) {
+          const titleParts = pageTitle
+            .split(/[|\-–—:]/)
+            .map((part) => part.trim())
+            .filter(
+              (part) =>
+                part.length >= 2 &&
+                part.length <= 36 &&
+                !GENERIC_OG_SITE_NAME_RE.test(part) &&
+                !/tuyển dụng|career|job|việc làm/i.test(part)
+            );
+          const cleanName = titleParts[titleParts.length - 1];
+          if (cleanName) {
             companyName = cleanName;
           }
         }
@@ -1151,11 +1306,13 @@ export async function probeCompanyUrl(
             detectedChannel = "html_ssr";
             baseNotes.push(`Tìm thấy ${htmlLinks.length} liên kết việc làm trực tiếp trong HTML SSR.`);
           } else {
+            // Downgrade empty non-ATS sites to crawl4ai so Round-Robin stops re-crawling
+            // dead/SPA pages every 30 minutes until a browser worker or manual URL fix is ready.
+            detectedChannel = "crawl4ai";
             const visibleTextLen = stripHtmlToText(htmlRes.text).length;
-            detectedChannel = visibleTextLen < 400 ? "crawl4ai" : "html_ssr";
             baseNotes.push(
               visibleTextLen < 400
-                ? "Trang có ít nội dung HTML tĩnh (có thể là SPA render JS) — khuyến nghị Crawl4AI."
+                ? "Trang có ít nội dung HTML tĩnh (có thể là SPA render JS) — cần Crawl4AI."
                 : "Chưa tìm thấy danh sách job con trong sitemap hoặc liên kết HTML."
             );
           }

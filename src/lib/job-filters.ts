@@ -1,5 +1,14 @@
 import { sha256Hex, slugifyText } from "./url-safety";
 
+const CLOSED_JOB_PATTERNS = [
+  /\bapplications?\s+closed\b/i,
+  /\bposition\s+(?:is\s+)?filled\b/i,
+  /\bno\s+longer\s+accepting\b/i,
+  /\bđã\s+hết\s+hạn\b/i,
+  /\bngừng\s+nhận\s+hồ\s+sơ\b/i,
+  /\bđã\s+đóng\b/i,
+];
+
 const NON_IT_PATTERNS = [
   /\bsales\b/i,
   /\bbusiness development\b/i,
@@ -13,9 +22,66 @@ const NON_IT_PATTERNS = [
   /\bquality control specialist\b/i,
   /\bdata annotation\b/i,
   /\baccountant\b/i,
-  /\blegal counsel\b/i,
+  /\blegal\b/i,
+  /\bcounsel\b/i,
   /\bvideo editor\b/i,
+  /\binstructor\b/i,
+  /\blecturer\b/i,
+  /\bteacher\b/i,
+  /\bveterinarian\b/i,
+  /\breal estate\b/i,
+  /\bdataops\b/i,
+  /\bmlops\b/i,
+  /\bmachine learning\b/i,
+  /\bdevops\b/i,
+  /\bsre\b/i,
+  /\bsecops\b/i,
+  /\bvalidator\b/i,
+  /\btee specialist\b/i,
+  /\bproduct owner\b/i,
+  /\bproject management\b/i,
+  /\bproject manager\b/i,
+  /\bkiến trúc sư trưởng\b/i,
+  /\bhành chính\b/i,
+  /\bkế toán\b/i,
+  /\bnhân sự\b/i,
+  /\bkinh doanh\b/i,
+  /\bbán hàng\b/i,
+  /\bnông nghiệp\b/i,
 ];
+
+const BARE_SKILL_TAG_TITLES = new Set([
+  "react",
+  "reactjs",
+  "react native",
+  "react-native",
+  "next",
+  "nextjs",
+  "next.js",
+  "nest",
+  "nestjs",
+  "nest.js",
+  "node",
+  "nodejs",
+  "node.js",
+  "javascript",
+  "typescript",
+  "redux",
+  "graphql",
+  "tailwind",
+  "full stack",
+  "fullstack",
+  "full-stack",
+  "front end",
+  "frontend",
+  "front-end",
+  "back end",
+  "backend",
+  "back-end",
+  "mobile",
+  "web",
+  "remote almost anywhere",
+]);
 
 const SENIORITY_EXCLUSION_PATTERNS = [
   /\bsenior\b/i,
@@ -59,8 +125,9 @@ const UNRELATED_STACK_ONLY = [
   /\bc#\b/i,
   /\bc\+\+\b/i,
   /\bgolang\b/i,
+  /\b\(\s*go\s*\)/i,
   /\brust\b/i,
-  /\bruby on rails\b/i,
+  /\bruby(?:\s+on\s+rails)?\b/i,
   /\bswift\b/i,
   /\bkotlin\b/i,
   /\bflutter\b/i,
@@ -68,7 +135,16 @@ const UNRELATED_STACK_ONLY = [
   /\blaravel\b/i,
   /\bpython\b/i,
   /\bsap\b/i,
+  /\bsalesforce\b/i,
+  /\bodoo\b/i,
+  /\bunity\b/i,
+  /\bunreal\b/i,
+  /\bembedded\b/i,
+  /\bfirmware\b/i,
 ];
+
+const CORE_LANG_TARGET_RE =
+  /\b(react[\s.-]?native|react(\.js|js)?|next(\.js|js)|nest(\.js|js)|node(\.js|js)?|typescript|javascript)\b/i;
 
 const BLOCKED_REMOTE_COUNTRIES = [
   /\bremote\s+in\s+(?!vietnam|apac|asia|worldwide|anywhere|global)/i,
@@ -203,9 +279,15 @@ export function classifyJobRelevance(params: {
     defaultVietnamCompany = false,
   } = params;
 
-  const combinedText = `${title}\n${description || ""}`;
-  const techTags = extractTechTags(combinedText);
+  const titleTechTags = extractTechTags(title);
+  const descTechTags = extractTechTags(description || "");
+  const techTags = Array.from(new Set([...titleTechTags, ...descTechTags]));
   const crossSourceKey = buildCrossSourceKey(companyName, title);
+  const normalizedTitleKey = title
+    .toLowerCase()
+    .replace(/[^a-z0-9.\s-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   let location = detectLocationCity(locationRaw, workModeHint);
   if (!location.isVietnamEligible && defaultVietnamCompany && location.locationCity === "unknown") {
@@ -224,6 +306,34 @@ export function classifyJobRelevance(params: {
       ageDays = Math.max(0, Math.floor((Date.now() - parsedDate) / (24 * 60 * 60 * 1000)));
       isFresh21d = ageDays <= 21;
     }
+  }
+
+  if (CLOSED_JOB_PATTERNS.some((pattern) => pattern.test(title))) {
+    return {
+      kept: false,
+      reason: "Loại: tin đã đóng / ngừng nhận hồ sơ",
+      locationCity: location.locationCity,
+      workMode: location.workMode,
+      isVietnamEligible: location.isVietnamEligible,
+      ageDays,
+      isFresh21d,
+      techTags,
+      crossSourceKey,
+    };
+  }
+
+  if (BARE_SKILL_TAG_TITLES.has(normalizedTitleKey)) {
+    return {
+      kept: false,
+      reason: "Loại: tiêu đề dạng thẻ kỹ năng/danh mục, không phải tin tuyển dụng",
+      locationCity: location.locationCity,
+      workMode: location.workMode,
+      isVietnamEligible: location.isVietnamEligible,
+      ageDays,
+      isFresh21d,
+      techTags,
+      crossSourceKey,
+    };
   }
 
   if (NON_IT_PATTERNS.some((pattern) => pattern.test(title))) {
@@ -283,21 +393,24 @@ export function classifyJobRelevance(params: {
   }
 
   const hasTargetStack = techTags.length > 0;
+  const hasCoreLangInTitle = CORE_LANG_TARGET_RE.test(title);
   const hasGenericDevRole =
     /\b(software|developer|engineer|lập trình|web|mobile|fullstack|frontend|backend)\b/i.test(
       title
     );
 
-  if (!hasTargetStack && UNRELATED_STACK_ONLY.some((pattern) => pattern.test(title))) {
+  // Check explicit stack contradictions on title first so footer mentions (e.g. React/Node)
+  // never rescue a Golang/Java/.NET/PHP/Python/Flutter listing.
+  if (!hasCoreLangInTitle && UNRELATED_STACK_ONLY.some((pattern) => pattern.test(title))) {
     return {
       kept: false,
-      reason: "Loại: lệch stack (Java/.NET/PHP/Python/C++/Mobile Native khác)",
+      reason: "Loại: lệch stack trên tiêu đề (Java/.NET/PHP/Python/Go/Flutter/Mobile Native)",
       locationCity: location.locationCity,
       workMode: location.workMode,
       isVietnamEligible: true,
       ageDays,
       isFresh21d,
-      techTags,
+      techTags: titleTechTags,
       crossSourceKey,
     };
   }

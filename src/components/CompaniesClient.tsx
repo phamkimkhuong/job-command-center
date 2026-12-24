@@ -616,10 +616,71 @@ export function CompaniesClient() {
                           <ChannelBadge channel={company.recruitment_channel} />
                         </td>
                         <td className="px-3.5 py-3">
-                          <strong className="text-slate-900">{company.fresh_jobs_21d ?? 0}</strong>{" "}
-                          <span className="text-slate-500">
-                            tin mới / {company.open_jobs_count} tổng
-                          </span>
+                          {(() => {
+                            const notes = company.profile_notes || {};
+                            const rawSeen =
+                              typeof notes.raw_jobs_seen === "number"
+                                ? notes.raw_jobs_seen
+                                : null;
+                            const outcome =
+                              typeof notes.probe_outcome === "string"
+                                ? notes.probe_outcome
+                                : null;
+                            const notesArr = Array.isArray(notes.notes)
+                              ? notes.notes.map(String)
+                              : [];
+                            const legacyEmptyParser =
+                              company.open_jobs_count === 0 &&
+                              notesArr.some((n) =>
+                                n.includes("Chưa tìm thấy danh sách job con")
+                              );
+
+                            if ((company.fresh_jobs_21d ?? 0) > 0 || company.open_jobs_count > 0) {
+                              return (
+                                <div>
+                                  <strong className="text-slate-900">
+                                    {company.fresh_jobs_21d ?? 0}
+                                  </strong>{" "}
+                                  <span className="text-slate-500">
+                                    tin mới / {company.open_jobs_count} tổng
+                                  </span>
+                                  {rawSeen !== null && rawSeen > company.open_jobs_count && (
+                                    <div className="text-[11px] text-slate-400">
+                                      từ {rawSeen} tin mở gốc
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            }
+
+                            if (outcome === "empty_parser" || legacyEmptyParser) {
+                              return (
+                                <div>
+                                  <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                    Chưa đọc được danh sách
+                                  </span>
+                                </div>
+                              );
+                            }
+
+                            if (outcome === "ok_filtered_zero" && rawSeen !== null && rawSeen > 0) {
+                              return (
+                                <div>
+                                  <span className="font-medium text-slate-700">0 phù hợp</span>
+                                  <div className="text-[11px] text-slate-400">
+                                    Đã quét {rawSeen} tin mở (lệch tiêu chí / cũ)
+                                  </div>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div>
+                                <strong className="text-slate-500">0</strong>{" "}
+                                <span className="text-slate-400">tin mới / 0 tổng</span>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-3.5 py-3 text-slate-600">
                           <RelativeDateText iso={company.last_crawled_at} />

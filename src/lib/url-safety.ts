@@ -137,6 +137,8 @@ const ATS_BOARD_URL_BUILDERS: Record<string, (slug: string) => string> = {
   workable: (slug) => `https://apply.workable.com/${slug}`,
   smartrecruiters: (slug) => `https://jobs.smartrecruiters.com/${slug}`,
   recruitee: (slug) => `https://${slug}.recruitee.com`,
+  breezy: (slug) => `https://${slug}.breezy.hr`,
+  teamtailor: (slug) => `https://${slug}.teamtailor.com`,
 };
 
 /**
